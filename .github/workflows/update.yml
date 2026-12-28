@@ -21,6 +21,8 @@ jobs:
       - name: Build the big library
         run: bash scripts/library.sh
         env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Check that both version numbers match
+        run: test "$(grep -o 'longbox-v[0-9]*' js/app.js | head -1)" = "$(grep -o 'longbox-v[0-9]*' sw.js | head -1)"
       - name: Collect the app
         run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json && node scripts/library.mjs _site
       - uses: actions/configure-pages@v5
@@ -53,6 +55,8 @@ jobs:
       - name: Build the big library
         run: bash scripts/library.sh
         env: { GH_TOKEN: '${{ github.token }}' }
+      - name: Check that both version numbers match
+        run: test "$(grep -o 'longbox-v[0-9]*' js/app.js | head -1)" = "$(grep -o 'longbox-v[0-9]*' sw.js | head -1)"
       - name: Collect the app
         run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json && node scripts/library.mjs _site
       - uses: actions/configure-pages@v5

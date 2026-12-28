@@ -420,7 +420,7 @@ const A = {
   look: v => { setPref('look', v); }, connect: () => connectSheet(), finder: () => finderSheet(), camon: camOn, shoot: () => { const v = $('#vid'); if (v?.videoWidth) still(grab(v, 1800)); },
   sample, unsample: async () => { for (const i of S.items.filter(i => i.sample)) await db.delItem(i.id); S.items = S.items.filter(i => !i.sample); kv.set('hist', []); track(); render(true); toast('Sample comics removed'); },
   wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. Save a backup first if you may want them back.`, 'Delete all', async () => { await db.clearAll(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
-  refresh: async () => { toast('Checking for updates'); const f = kv.get('news', null); if (f) { f.at = 0; kv.set('news', f); } await load(true); toast('Up to date'); },
+  refresh: async () => { toast('Checking for updates'); const f = kv.get('news', null); if (f) { f.at = 0; kv.set('news', f); } await load(true); await checkVersion(); toast($('#update').hidden ? 'Up to date' : 'A new version is ready'); },
   backup: async () => { const text = JSON.stringify({ app: 'longbox', v: 1, at: new Date().toISOString(), items: S.items, photos: await db.allPhotos(), hist: kv.get('hist', []), upc: kv.get('upc', {}) }), name = `longbox-backup-${today()}.json`; const file = new File([text], name, { type: 'application/json' });
     try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] }); const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); } catch (e) { if (e?.name !== 'AbortError') toast('Backup was not saved'); } },
 };
@@ -484,4 +484,12 @@ async function load() {
 }
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); render(); await load();
+// Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
+const VERSION = 'longbox-v14';
+async function checkVersion() {
+  if (document.hidden || !navigator.onLine) return;
+  try { const v = /longbox-v\d+/.exec(await (await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })).text())?.[0]; $('#update').hidden = !v || v === VERSION; } catch { /* offline */ }
+}
+$('#update button').onclick = e => { e.target.disabled = true; e.target.textContent = 'UPDATING'; camOff(); location.reload(); };
+checkVersion(); setInterval(checkVersion, 3 * 6e4); document.addEventListener('visibilitychange', checkVersion);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
