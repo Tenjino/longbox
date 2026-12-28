@@ -1,0 +1,14 @@
+name: diag
+on: { push: { branches: [diag] } }
+permissions: { contents: write }
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
+        run: |
+          echo '[]' > data/usage.json; timeout 400 node scripts/update.mjs > out.txt 2>&1 || true; sed -i "s/$COMICVINE_KEY/KEY/g" out.txt; cat data/usage.json >> out.txt
+          git config user.name d; git config user.email d@users.noreply.github.com; git add -A; git commit -qm "diag out [skip ci]"; git push
