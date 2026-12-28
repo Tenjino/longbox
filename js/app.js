@@ -218,6 +218,21 @@ const inp = (id, v = '', x = '') => `<input id="${id}" value="${esc(v)}" ${x}>`;
 const gradeSel = (id, g) => `<select id="${id}">${[...new Set([g || 'Raw', ...GRADES])].map(x => `<option ${x === (g || 'Raw') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
 const guessChars = o => [...new Set([...(o.chars || []), ...(grailFor(o)?.chars || []), ...(SERIES.find(s => nkey(s.name) === nkey(o.series))?.chars || []), ...CHAR_HINTS.filter(c => nkey(o.series).includes(nkey(c)))])];
 
+// Copies of the same comic already in the collection: same series and issue number. A relaunch with the same name but other years is a different comic.
+const doubles = it => S.items.filter(i => {
+  const n = x => String(x.num || '').trim().toLowerCase().replace(/^#/, '').replace(/^0+(?=\d)/, ''), name = x => nkey(x.series).replace(/^the(?=.{3})/, '');
+  if (n(i) !== n(it)) return false; if (i.ss && i.ss === it.ss) return true;
+  return name(i) === name(it) && (!i.year || !it.year || Math.abs(i.year - it.year) < 2);
+});
+function twinSheet(it, twins, add) {
+  $('#toast').innerHTML = '';
+  const same = twins.some(i => (i.variant || '').trim().toLowerCase() === (it.variant || '').trim().toLowerCase()), title = `${it.series}${it.num ? ' #' + it.num : ''}`;
+  const m = sheet(() => `<p>${esc(title)} is already in your collection${twins.length > 1 ? ` ${twins.length} times` : ''}${same ? '' : ', with a different cover'}.</p>
+   ${twins.slice(0, 3).map(i => `<div class="srow">${cover(i)}<span><b>${esc(i.series)}${i.num ? ' #' + esc(i.num) : ''}</b><br><span class="soft small">${esc([i.variant || 'Standard cover', i.grade || 'Raw', i.added ? 'added ' + day(new Date(i.added).toISOString()) : ''].filter(Boolean).join(', '))}</span></span></div>`).join('')}
+   <div class="stackb" style="margin-top:20px"><button class="btn" data-act="skip">Cancel and keep scanning</button><button class="btn alt" data-act="again">Add it anyway</button></div>`, { title: 'You already have this one' });
+  m.act = { skip: () => { closeAll(); if (S.tab !== 'scan') render(true); toast('Not added'); }, again: () => { pop(); add(); } };
+}
+
 // Add or edit one comic
 function form(o, photo) {
   const editing = !!S.items.find(i => i.id === o.id); let shot = photos.get(o.id) || (o.img ? null : photo) || null;
@@ -229,12 +244,16 @@ function form(o, photo) {
    <button class="btn wide" style="margin-top:18px" data-act="save">${editing ? 'Save changes' : 'Add to my collection'}</button>`, { full: true, title: editing ? 'Edit comic' : 'Add comic' });
   const el = m.el;
   el.addEventListener('change', async e => { if (e.target.id === 'f-photo' && e.target.files[0]) { try { shot = await shrink(e.target.files[0]); $('#f-prev', el).innerHTML = cover({ ...o, id: null, img: shot }); } catch { toast('That picture could not be opened'); } } });
-  m.save = async () => {
+  m.save = async sure => {
+    if (m.busy) return; m.busy = true; try { await keep(sure === true); } finally { m.busy = false; }
+  };
+  const keep = async sure => {
     const val = i => $('#f-' + i, el).value.trim(); if (!val('series') || !val('num') && !o.book) return toast('Add a series and an issue number');
     const num = val('num').replace(/^#/, ''), paid = parseFloat(val('paid').replace(/[^\d.]/g, ''));
     const it = { ...o, id: editing ? o.id : crypto.randomUUID(), series: val('series'), num, year: +val('year') || 0, pub: val('pub'), grade: val('grade'), variant: val('variant'), paid: Number.isFinite(paid) ? paid / S.fx.rates[S.set.cur] : null, chars: val('chars').split(',').map(x => x.trim()).filter(Boolean), notes: val('notes'), worth: editing && val('grade') !== (o.grade || 'Raw') ? null : o.worth, added: o.added || Date.now(), sales: o.sales || [] };
     if (!editing) { const g = grailFor(it); it.sales = (g?.sales || []).map(s => ({ ...s, builtin: 1 })); if (g) { it.img ||= g.img; it.key = 1; } }
     if (!it.ss) { await build(S.catalog.series).catch(() => {}); const s0 = resolve(it.series, it.year); if (s0) { it.ss = s0.slug; it.syear = s0.year; } }
+    if (!editing && !sure) { const twins = doubles(it); if (twins.length) return twinSheet(it, twins, () => m.save(true)); }
     if (!it.img) await fill([it]).catch(() => 0);
     try { await db.putItem(it); if (shot && shot !== photos.get(it.id)) { await db.putPhoto(it.id, shot); photos.set(it.id, shot); } } catch { return toast('Could not save. Your phone storage may be full.'); }
     const at = S.items.findIndex(i => i.id === it.id); at < 0 ? S.items.push(it) : S.items[at] = it;
