@@ -34,7 +34,7 @@ jobs:
       - name: Fetch new issues, covers and news
         run: node scripts/update.mjs
         continue-on-error: true
-        env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
+        env: { COMICVINE_KEY: "${{ github.event_name != 'push' && secrets.COMICVINE_KEY || '' }}" }
       - name: Save the new data
         run: |
           git config user.name longbox-bot

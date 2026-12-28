@@ -11,7 +11,8 @@ await mkdir('data/series', { recursive: true });
 
 // Runs that start close together share one hourly allowance, so live search on the phone keeps working
 const book = await read('data/usage.json', []), recent = kind => book.filter(b => Date.now() - b.at < 62 * 6e4).reduce((t, b) => t + (b.used[kind] || 0), 0);
-const left = kind => PER - (used[kind] || 0) - recent(kind);
+const left = kind => (kind === 'volumes' ? 180 : PER) - // the phone never asks for lists of series, so that one can run fuller
+  (used[kind] || 0) - recent(kind);
 async function cv(path, q) {
   const kind = path.split('/')[0]; if (left(kind) <= 0) throw Error('budget'); used[kind] = (used[kind] || 0) + 1; await wait(1800);
   const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000) });
@@ -92,20 +93,24 @@ async function catalog() {
 }
 
 /* a searchable list of every series from the main publishers */
-const HOUSES = ['Marvel', 'DC Comics', 'Image', 'Dark Horse Comics', 'IDW Publishing', 'Boom! Studios', 'Dynamite Entertainment', 'Valiant', 'Vertigo', 'WildStorm', 'Archie Comics', 'Oni Press', 'Titan Comics', 'Top Cow Productions', 'Mirage', 'AfterShock Comics', 'Icon', 'Epic', 'Marvel Knights', 'Max', 'Milestone', 'Timely', 'Skybound', 'Charlton', 'EC', 'Dell', 'Gold Key', 'Eclipse', 'First Comics', 'Malibu', 'Vault Comics', 'Mad Cave Studios', 'DSTLRY', 'Ghost Machine'];
+const HOUSES = ['Marvel', 'DC Comics', 'Image', 'Dark Horse Comics', 'IDW Publishing', 'Boom! Studios', 'Dynamite Entertainment', 'Valiant', 'Vertigo', 'WildStorm', 'Archie Comics', 'Oni Press', 'Titan Comics', 'Top Cow Productions', 'Mirage', 'AfterShock Comics', 'Icon', 'Epic', 'Marvel Knights', 'Max', 'Milestone', 'Timely', 'Skybound', 'Charlton', 'EC', 'Dell', 'Gold Key', 'Eclipse', 'First Comics', 'Malibu', 'Vault Comics', 'Mad Cave Studios', 'DSTLRY', 'Ghost Machine', 'Zenescope Entertainment', 'Avatar Press', 'Fawcett Publications', 'Quality Comics', 'Harvey', 'Warren', 'Comico', 'Now Comics', 'Topps', 'Chaos! Comics', 'CrossGen', 'Aspen MLT', 'Action Lab', 'Scout Comics', 'Black Mask', 'Ablaze', 'Humanoids', 'Fantagraphics', "Devil's Due", 'Rebellion', 'Fleetway', 'Viz', 'Kodansha', 'Yen Press', 'Tokyopop', 'Awesome', 'Defiant', 'Broadway', 'Continuity', 'Pacific Comics', 'Kitchen Sink', 'Slave Labor', 'Cartoon Books', 'Abstract Studio', 'Marvel UK', 'Atlas'];
 async function index() {
   const st = await read('data/state.json', { houses: {} }), idx = await read('data/index.json', { pubs: [], base: BASE + 'scale_small/', rows: [] });
   const rows = new Map(idx.rows.map(r => [r[0], r])), save = async () => { await write('data/state.json', st); await write('data/index.json', { ...idx, updated: now, rows: [...rows.values()] }); };
   try {
     for (const h of HOUSES) {
-      const s = st.houses[h] ||= {}; if (s.at && Date.now() - new Date(s.at) < 7 * 864e5) continue; if (left('publisher') <= 0) break;
+      const s = st.houses[h] ||= {}, thin = s.at && !s.wide && (s.ids || []).length < 30; if (!thin && s.at && Date.now() - new Date(s.at) < 7 * 864e5) continue; if (left('publisher') <= 0) break;
       if (s.id === undefined) { const r = (await cv('publishers', { filter: 'name:' + h, limit: 100, field_list: 'id,name' })).results, want = h.toLowerCase(), hit = r.find(x => x.name.toLowerCase() === want) || r.find(x => x.name.toLowerCase().startsWith(want)); s.id = hit?.id || 0; if (!hit) console.log('No publisher called', h); }
-      if (s.id) { s.ids = ((await cv('publisher/4010-' + s.id, { field_list: 'id,volumes' })).results.volumes || []).map(v => v.id); console.log('Publisher:', h, s.ids.length); } s.at = now;
+      if (thin || (!s.id && !s.wide)) { // small or no match: the publisher may go by several similar names
+        const want = h.toLowerCase().replace(/ (comics|publications|studios|entertainment)$/, ''), like = (await cv('publishers', { filter: 'name:' + want, limit: 100, field_list: 'id,name' })).results.filter(x => x.name.toLowerCase().startsWith(want)).slice(0, 5), ids = new Set(s.ids);
+        for (const x of like) if (left('publisher') > 0) for (const v of (await cv('publisher/4010-' + x.id, { field_list: 'id,volumes' })).results.volumes || []) ids.add(v.id);
+        s.ids = [...ids]; s.wide = 1; console.log('Publisher:', h, 'as', like.map(x => x.name).join(', ') || 'nobody', s.ids.length);
+      } else if (s.id) { s.ids = ((await cv('publisher/4010-' + s.id, { field_list: 'id,volumes' })).results.volumes || []).map(v => v.id); console.log('Publisher:', h, s.ids.length); } s.at = now;
     }
     const y = new Date().getFullYear(), all = [...new Set(Object.values(st.houses).flatMap(h => h.ids || []))], dead = new Set(st.dead || []);
     const todo = [...all.filter(id => !rows.has(id) && !dead.has(id)), ...[...rows.values()].filter(r => r[2] >= y - 2 && Date.now() - (st.recent || 0) > 6 * 864e5).map(r => r[0])];
     if (todo.length && all.every(id => rows.has(id) || dead.has(id))) st.recent = Date.now();
-    for (let k = 0; k < todo.length && left('volumes') > 10; k += 50) await split(todo.slice(k, k + 50), async part => {
+    for (let k = 0; k < todo.length && left('volumes') > 10; k += 100) await split(todo.slice(k, k + 100), async part => {
       const r = (await cv('volumes', { filter: 'id:' + part.join('|'), limit: 100, field_list: 'id,name,start_year,publisher,count_of_issues,image' })).results, seen = new Set();
       for (const v of r) { seen.add(v.id); if (!v.count_of_issues) { dead.add(v.id); continue; } const p = PUB(v.publisher?.name); let n = idx.pubs.indexOf(p); if (n < 0) n = idx.pubs.push(p) - 1; rows.set(v.id, [v.id, v.name.trim(), +v.start_year || 0, v.count_of_issues, n, cut(pic(v.image)).replace(/^scale_\w+\//, '')]); }
       for (const id of part) if (!seen.has(id) && !rows.has(id)) dead.add(id);
@@ -117,7 +122,7 @@ async function index() {
 /* full issue lists for the most collected series, many series in each request */
 const HERO = /spider|x-men|batman|superman|avengers|wolverine|venom|hulk|iron man|captain america|thor|deadpool|daredevil|punisher|flash|green lantern|wonder woman|justice league|titans|harley|joker|spawn|robin|nightwing|catwoman|fantastic four|ghost rider|star wars|turtles|walking dead|invincible|absolute|ultimate|moon knight|black panther|supergirl|aquaman|sandman|hellboy|conan|transformers|joe|guardians|marvel|detective|action/i;
 const score = r => (r[2] >= 2010 && r[3] >= 4 && HERO.test(r[1]) ? 90 : 0) + Math.min(r[3], 120) + (r[2] >= 2015 ? 30 : r[2] >= 1960 ? 15 : 0) + (HERO.test(r[1]) ? 45 : 0) - (r[3] < 3 ? 60 : 0);
-const GOAL = +(process.env.SERIES_GOAL || 3000);
+const GOAL = +(process.env.SERIES_GOAL || 8000);
 async function deep({ rows, pubs }) {
   const cat = await read('data/catalog.json', { series: [] }), have = new Map(cat.series.filter(s => s.vol).map(s => [s.vol, s])), y = new Date().getFullYear();
   const stale = r => { const h = have.get(r[0]); return !h || !h.core && (r[3] > h.count && Date.now() - new Date(h.at) > 864e5 || h.end >= y - 1 && Date.now() - new Date(h.at) > 10 * 864e5); };
