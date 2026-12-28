@@ -14,10 +14,18 @@ const book = await read('data/usage.json', []), recent = kind => book.filter(b =
 const left = kind => PER - (used[kind] || 0) - recent(kind);
 async function cv(path, q) {
   const kind = path.split('/')[0]; if (left(kind) <= 0) throw Error('budget'); used[kind] = (used[kind] || 0) + 1; await wait(1050);
-  const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': UA } });
+  const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000) });
   if (!r.ok) throw Error(`Comic Vine answered ${r.status}`); const j = await r.json(); if (j.status_code !== 1) throw Error('Comic Vine: ' + j.error); return j;
 }
 const stop = e => /budget| 4\d\d|Key|limit/i.test(e.message);
+// Comic Vine sometimes chokes on one big question. Then it is split in half, and a part that still fails waits for the next run.
+let bad = 0;
+async function split(list, ask, min = 5) {
+  try { const x = await ask(list); bad = 0; return x; } catch (e) {
+    if (stop(e) || ++bad > 8) throw e; console.log('Slow answer for', list.length, 'series:', e.message);
+    if (list.length <= min) return null; const m = list.length >> 1; await wait(3000); await split(list.slice(0, m), ask, min); await split(list.slice(m), ask, min);
+  }
+}
 const PUB = n => /marvel|timely|^atlas|^epic|^icon$|^max$/i.test(n || '') ? 'Marvel' : /^dc|vertigo|national|wildstorm|milestone|all-american/i.test(n || '') ? 'DC' : (n || 'Other').replace(/ (Comics|Publishing|Entertainment|Studios|Productions|Press)$/, '');
 const plain = h => un((h || '').replace(/<(figure|table|h\d)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 const brief = (h, n = 420) => { const s = plain(h); if (s.length <= n) return s; const c = s.slice(0, n), e = c.lastIndexOf('. '); return e > 120 ? c.slice(0, e + 1) : c.replace(/\s\S*$/, '') + '...'; };
@@ -62,6 +70,7 @@ async function fresh() {
 async function catalog() {
   const extra = (await readFile('data/my-series.txt', 'utf8').catch(() => '')).split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean).map(l => { const [name, year, pub = 'Marvel', chars = ''] = l.split('|').map(x => x.trim()); return { name, year: +year, pub, chars: chars.split(',').filter(Boolean) }; }).filter(s => s.name && s.year);
   const cat = await read('data/catalog.json', { series: [] }), by = new Map(cat.series.map(s => [s.slug, s])), covers = await read('data/vault-covers.json', {});
+  for (const x of cat.series) if (!/^v\d+$/.test(x.slug)) x.core = 1; // series from the built-in list
   const want = [...extra, ...SERIES].map(s => ({ ...s, slug: slug(s.name, s.year) })).sort((a, b) => (by.get(a.slug)?.at || '').localeCompare(by.get(b.slug)?.at || ''));
   const save = async () => { await write('data/catalog.json', { updated: now, series: [...by.values()] }); await write('data/vault-covers.json', covers); };
   for (const s of want) {
@@ -95,11 +104,11 @@ async function index() {
     const y = new Date().getFullYear(), all = [...new Set(Object.values(st.houses).flatMap(h => h.ids || []))], dead = new Set(st.dead || []);
     const todo = [...all.filter(id => !rows.has(id) && !dead.has(id)), ...[...rows.values()].filter(r => r[2] >= y - 2 && Date.now() - (st.recent || 0) > 6 * 864e5).map(r => r[0])];
     if (todo.length && all.every(id => rows.has(id) || dead.has(id))) st.recent = Date.now();
-    for (let k = 0; k < todo.length && left('volumes') > 10; k += 100) {
-      const part = todo.slice(k, k + 100), r = (await cv('volumes', { filter: 'id:' + part.join('|'), limit: 100, field_list: 'id,name,start_year,publisher,count_of_issues,image' })).results, seen = new Set();
+    for (let k = 0; k < todo.length && left('volumes') > 10; k += 50) await split(todo.slice(k, k + 50), async part => {
+      const r = (await cv('volumes', { filter: 'id:' + part.join('|'), limit: 100, field_list: 'id,name,start_year,publisher,count_of_issues,image' })).results, seen = new Set();
       for (const v of r) { seen.add(v.id); if (!v.count_of_issues) { dead.add(v.id); continue; } const p = PUB(v.publisher?.name); let n = idx.pubs.indexOf(p); if (n < 0) n = idx.pubs.push(p) - 1; rows.set(v.id, [v.id, v.name.trim(), +v.start_year || 0, v.count_of_issues, n, cut(pic(v.image)).replace(/^scale_\w+\//, '')]); }
       for (const id of part) if (!seen.has(id) && !rows.has(id)) dead.add(id);
-    }
+    });
     st.dead = [...dead]; console.log('Series in the search list:', rows.size, 'of', all.length);
   } catch (e) { console.log('Search list paused:', e.message); }
   await save(); return { rows: [...rows.values()], pubs: idx.pubs };
@@ -114,13 +123,15 @@ async function deep({ rows, pubs }) {
   const want = rows.filter(r => r[3] <= 1500).sort((a, b) => score(b) - score(a)).slice(0, GOAL).filter(stale); let n = 0;
   try {
     while (want.length && left('issues') > 12) {
-      const part = []; let sum = 0; while (want.length && part.length < 60 && (!part.length || sum + want[0][3] <= 900)) { sum += want[0][3]; part.push(want.shift()); }
+      const part = []; let sum = 0; while (want.length && part.length < 20 && (!part.length || sum + want[0][3] <= 400)) { sum += want[0][3]; part.push(want.shift()); }
+      await split(part, async part => {
       const got = new Map(part.map(r => [r[0], []])); let done = false;
       for (let o = 0; left('issues') > 0; o += 100) { const j = await cv('issues', { filter: 'volume:' + part.map(r => r[0]).join('|'), sort: 'id:asc', limit: 100, offset: o, field_list: 'id,issue_number,name,cover_date,image,volume' }); for (const i of j.results) got.get(i.volume?.id)?.push(i); if (!j.results.length || o + 100 >= j.number_of_total_results) { done = true; break; } }
-      if (!done) break;
+      if (!done) throw Error('budget');
       for (const r of part) { const issues = got.get(r[0]).map(issueRow).sort(order); if (!issues.length) continue; const slugv = 'v' + r[0], old = await read(`data/series/${slugv}.json`, {}), ends = issues.map(i => +i[3].slice(0, 4)).filter(Boolean);
         await write(`data/series/${slugv}.json`, { name: r[1], year: r[2], vol: r[0], base: BASE, info: old.info, issues });
         const h = have.get(r[0]); have.set(r[0], { slug: slugv, name: r[1], year: r[2], end: ends.length ? Math.max(...ends) : undefined, pub: pubs[r[4]], chars: h?.chars || [], vol: r[0], count: issues.length, img: r[5] ? BASE + 'scale_small/' + r[5] : '', info: h?.info, at: now }); n++; }
+      }, 1);
     }
   } catch (e) { console.log('Issue lists paused:', e.message); }
   const core = cat.series.filter(s => !s.vol); await write('data/catalog.json', { updated: now, series: [...core, ...have.values()] }); console.log('Issue lists added:', n, 'still to do:', want.length);
