@@ -12,7 +12,7 @@ export const decade = y => y ? Math.floor(y / 10) * 10 : 0;
 
 export function saleLinks(o) {
   const g = o.grade && !/raw/i.test(o.grade) ? ' ' + o.grade : '';
-  const base = `${o.series.replace(/^The /, '')} ${o.num}`, q = encodeURIComponent(base + g), b = encodeURIComponent(base);
+  const base = `${o.series.replace(/^The /, '')} ${o.num}`.trim(), q = encodeURIComponent(base + g), b = encodeURIComponent(base);
   return [
     ['eBay sold', `https://www.ebay.com/sch/i.html?_nkw=${q}&_sacat=63&LH_Sold=1&LH_Complete=1&_sop=13`],
     ['PriceCharting', `https://www.pricecharting.com/search-products?type=prices&q=${b}`],
