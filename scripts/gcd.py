@@ -13,11 +13,14 @@ shutil.rmtree(out, ignore_errors=True)
 for d in ('i', 'b'): os.makedirs(os.path.join(out, d))
 dump = lambda f, j: open(os.path.join(out, f), 'w', encoding='utf-8').write(json.dumps(j, ensure_ascii=False, separators=(',', ':')))
 
+# "39 (840)" means issue 39, or 840 counting from the very first series. Comic Vine and the cover barcode say 39.
+clean = lambda n: '' if (n or '') in ('[nn]', '') else re.sub(r'^(\S+) \(\d+\)$', r'\1', n)
+
 c = sqlite3.connect(src)
 issues = collections.defaultdict(list)
 for sid, num, key, sale in c.execute("select i.series_id, i.number, i.key_date, i.on_sale_date from issue i join series s on s.id = i.series_id where s.language in ('en', 'he') order by i.series_id, i.id"):
     date = (key or sale or '')[:7]
-    issues[sid].append(['' if num in ('[nn]', '') else num, date.replace('-00', '') if date[:4].isdigit() and date[:4] != '0000' else ''])
+    issues[sid].append([clean(num), date.replace('-00', '') if date[:4].isdigit() and date[:4] != '0000' else ''])
 
 # The barcode list is refreshed far more often than the big one, so it also brings the newest issues and series.
 b = sqlite3.connect(codes)
@@ -25,7 +28,7 @@ langs, last, late = dict(c.execute('select id, language from series')), c.execut
 known = {k: {x[0] for x in v} for k, v in issues.items()}
 for sid, name, num, pub in b.execute('select series_id, series_name, number, publisher from barcodes order by issue_id'):
     if sid <= last and langs.get(sid) not in ('en', 'he') or not (name or '').isascii(): continue
-    num = '' if num == '[nn]' else num
+    num = clean(num)
     if num in known.setdefault(sid, set()): continue
     known[sid].add(num); issues[sid].append([num, ''])
     if sid > last: late[sid] = (sid, name, 0, 0, pub)
@@ -51,7 +54,7 @@ for base, add, sid, name, num, pub in b.execute('select base, addon, series_id, 
     base = base.lstrip('0')
     if len(base) < 9: continue
     s = shards[int(base[:-1]) % SHARDS]; s['s'][sid] = [name, years.get(sid) or 0, pub or '']
-    e = [add, sid, '' if num == '[nn]' else num]; l = s['c'].setdefault(base, [])
+    e = [add, sid, clean(num)]; l = s['c'].setdefault(base, [])
     if e not in l: l.append(e); n += 1
 for k, v in shards.items(): dump(f'b/{k}.json', v)
 print(len(rows), 'series,', sum(r[3] for r in rows), 'issues,', n, 'barcodes')
