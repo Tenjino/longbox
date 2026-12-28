@@ -294,7 +294,7 @@ function lookup(pre = {}, photo) {
     pickseries: async (_, s) => {
       const o = { series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, variant: pre.variant || '', chars: s.chars || [] };
       toast('Opening ' + s.name); const d = await seriesFile(s.slug); if (!stack.includes(m)) return; $('#toast').innerHTML = '';
-      if (!d) { if (!connected()) { toast('Connect your Comic Vine key to see every issue of this series'); return connectSheet(); } toast('Comic Vine is not answering, so fill in the details by hand'); return form({ ...o, num: num() }, photo); }
+      if (!d) { toast('Type the issue number. Longbox adds the cover when it can.'); return form({ ...o, num: num() }, photo); }
       const mk = x => ({ ...o, cid: x[0], num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4) || s.year, img: x[4] ? d.base + x[4] : '' }), hit = num() && d.issues.filter(x => String(x[1]) === String(num()));
       hit?.length === 1 ? form(mk(hit[0]), photo) : issuePick(s, d, mk, photo, hit?.length ? num() : '');
     },
