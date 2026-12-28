@@ -19,7 +19,7 @@ function call(path, params, key) {
 }
 // One request at a time with a short gap, which is what Comic Vine asks for
 const cv = (path, params, key = kv.get('cvkey', '')) => { if (!key) return Promise.reject(Error('nokey')); const run = async () => { const w = 350 - (Date.now() - last); if (w > 0) await new Promise(r => setTimeout(r, w)); last = Date.now(); return call(path, params, key); }; const p = queue.then(run, run); queue = p.catch(() => {}); return p; };
-export async function connect(key) { key = key.trim(); if (!/^[\da-f]{40}$/i.test(key)) throw Error('shape'); await cv('volumes', { limit: 1, field_list: 'id' }, key); kv.set('cvkey', key); }
+export async function connect(key, unchecked) { key = key.trim(); if (!/^[\da-f]{40}$/i.test(key)) throw Error('shape'); if (!unchecked) await cv('types', { limit: 1 }, key); kv.set('cvkey', key); }
 
 const PUB = p => /marvel|timely|^atlas|^epic|^icon$|^max$/i.test(p || '') ? 'Marvel' : /^dc|vertigo|national|wildstorm|milestone|all-american/i.test(p || '') ? 'DC' : (p || 'Other').replace(/ (Comics|Publishing|Entertainment|Studios|Productions|Press)$/, '');
 const text = (h, max) => { const d = new DOMParser().parseFromString(h || '', 'text/html'); d.querySelectorAll('figure,table,h1,h2,h3,h4').forEach(x => x.remove()); const s = d.body.textContent.replace(/\s+/g, ' ').trim(); if (s.length <= max) return s; const c = s.slice(0, max), e = c.lastIndexOf('. '); return e > 120 ? c.slice(0, e + 1) : c.replace(/\s\S*$/, '') + '...'; };

@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Fetch new issues, covers and news
+        if: github.event_name != 'push' # publishing a change must not use up the hourly Comic Vine allowance
         run: node scripts/update.mjs
         continue-on-error: true
         env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
