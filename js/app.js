@@ -72,7 +72,9 @@ let wallKey = '', wallList = [];
 function wall(shift = 0, n = 15) {
   const key = S.items.length + '|' + S.fresh.issues.length + '|' + Object.keys(S.vaultImg).length;
   if (key !== wallKey) {
-    const fame = ['181', '300', '15', '98', '27', '1'], grails = [...VAULT].sort((a, b) => (fame.indexOf(a.num) + 9) % 10 - (fame.indexOf(b.num) + 9) % 10);
+    // Rows of five. The last three in each row show most clearly, so the best known characters go there.
+    const rows = ['Flash Comics 1', 'The X-Men 1', 'The Amazing Spider-Man 300', 'The Incredible Hulk 181', 'Action Comics 1', 'Showcase 4', 'Fantastic Four 1', 'Amazing Fantasy 15', 'Batman 1', 'Giant-Size X-Men 1', 'Tales of Suspense 39', 'Journey into Mystery 83', 'Captain America Comics 1', 'The New Mutants 98', 'Superman 1', 'The Amazing Spider-Man 1', 'Detective Comics 27', 'The Incredible Hulk 1', 'The Brave and the Bold 28'];
+    const grails = rows.map(r => VAULT.find(v => `${v.series} ${v.num}` === r)).filter(Boolean);
     const urls = [...S.items.slice(-12).reverse(), ...grails, ...S.fresh.issues].map(o => S.vaultImg[slug(o.series, o.year) + '-' + o.num] || o.img).filter(u => /^https:/.test(u || '')).map(u => u.replace('/scale_medium/', '/scale_small/'));
     wallKey = key; wallList = [...new Set(urls)];
   }
