@@ -104,7 +104,7 @@ async function index() {
 }
 /* full issue lists for the most collected series, many series in each request */
 const HERO = /spider|x-men|batman|superman|avengers|wolverine|venom|hulk|iron man|captain america|thor|deadpool|daredevil|punisher|flash|green lantern|wonder woman|justice league|titans|harley|joker|spawn|robin|nightwing|catwoman|fantastic four|ghost rider|star wars|turtles|walking dead|invincible|absolute|ultimate|moon knight|black panther|supergirl|aquaman|sandman|hellboy|conan|transformers|joe|guardians|marvel|detective|action/i;
-const score = r => Math.min(r[3], 120) + (r[2] >= 2015 ? 30 : r[2] >= 1960 ? 15 : 0) + (HERO.test(r[1]) ? 45 : 0) - (r[3] < 3 ? 60 : 0);
+const score = r => (r[2] >= 2010 && r[3] >= 4 && HERO.test(r[1]) ? 90 : 0) + Math.min(r[3], 120) + (r[2] >= 2015 ? 30 : r[2] >= 1960 ? 15 : 0) + (HERO.test(r[1]) ? 45 : 0) - (r[3] < 3 ? 60 : 0);
 const GOAL = +(process.env.SERIES_GOAL || 3000);
 async function deep({ rows, pubs }) {
   const cat = await read('data/catalog.json', { series: [] }), have = new Map(cat.series.filter(s => s.vol).map(s => [s.vol, s])), y = new Date().getFullYear();
