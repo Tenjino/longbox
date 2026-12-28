@@ -9,10 +9,10 @@ async function reader() {
 // The 5 small digits beside a comic barcode: issue (3), cover (1), printing (1).
 export function decodeUPC(text) {
   let d = text.replace(/\D/g, ''); if (d.length === 13 || d.length === 18) d = d.replace(/^0/, '');
-  const main = d.slice(0, 12), add = d.slice(12);
-  if (main.length !== 12) return null;
+  const book = /^97[789]/.test(d) && (d.length === 13 || d.length === 18), cut = book ? 13 : 12, main = d.slice(0, cut), add = d.slice(cut);
+  if (main.length !== cut) return null; if (book) return { upc: main, pub: '', add: '', book: 1 };
   const pub = /^7596060|^0714860|^714860/.test(main) ? 'Marvel' : /^7619413|^0709893|^709893/.test(main) ? 'DC' : '';
-  const r = { upc: main, pub };
+  const r = { upc: main, pub, add };
   if (add.length === 5) Object.assign(r, { num: String(+add.slice(0, 3)), cover: +add[3], printing: +add[4] });
   else if (add.length === 2) r.month = +add;
   return r;

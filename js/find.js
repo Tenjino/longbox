@@ -19,25 +19,29 @@ function call(path, params, key) {
 }
 // One request at a time with a short gap, which is what Comic Vine asks for
 const cv = (path, params, key = kv.get('cvkey', '')) => { if (!key) return Promise.reject(Error('nokey')); const run = async () => { const w = 350 - (Date.now() - last); if (w > 0) await new Promise(r => setTimeout(r, w)); last = Date.now(); return call(path, params, key); }; const p = queue.then(run, run); queue = p.catch(() => {}); return p; };
-export async function connect(key, unchecked) { key = key.trim(); if (!/^[\da-f]{40}$/i.test(key)) throw Error('shape'); if (!unchecked) await cv('types', { limit: 1 }, key); kv.set('cvkey', key); }
+export async function connect(key, unchecked) { key = key.trim(); if (!/^[\da-f]{40}$/i.test(key)) throw Error('shape'); if (!unchecked) await cv('types', { limit: 1 }, key); kv.set('cvkey', key); mem.clear(); }
 
 const PUB = p => /marvel|timely|^atlas|^epic|^icon$|^max$/i.test(p || '') ? 'Marvel' : /^dc|vertigo|national|wildstorm|milestone|all-american/i.test(p || '') ? 'DC' : (p || 'Other').replace(/ (Comics|Publishing|Entertainment|Studios|Productions|Press)$/, '');
 const text = (h, max) => { const d = new DOMParser().parseFromString(h || '', 'text/html'); d.querySelectorAll('figure,table,h1,h2,h3,h4').forEach(x => x.remove()); const s = d.body.textContent.replace(/\s+/g, ' ').trim(); if (s.length <= max) return s; const c = s.slice(0, max), e = c.lastIndexOf('. '); return e > 120 ? c.slice(0, e + 1) : c.replace(/\s\S*$/, '') + '...'; };
 const pic = i => { const u = i?.medium_url || ''; return /default|blank|no_image/i.test(u) || !u.startsWith(IMG) ? '' : u.slice(IMG.length); };
 
 /* ---- the list ---- */
-const squash = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '');
-const words = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+const squash = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9\u05d0-\u05ea]+/g, '');
+const words = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').replace(/[^a-z0-9\u05d0-\u05ea]+/g, ' ').trim().split(' ').filter(Boolean);
 const prep = s => { s.q = squash(s.name).replace(/^the(?=.{3})/, ''); s.w = words(s.name); return s; };
-let all = [], building = null;
+let all = [], building = null; const slugs = new Map(), gids = new Map();
+const add = s => { all.push(s); slugs.set(s.slug, s); if (s.gid) gids.set(s.gid, s); return s; };
 export const total = () => all.length;
 export function build(catalog) {
   return building ??= (async () => {
-    const list = catalog.map(s => prep({ ...s })), vols = new Set(list.map(s => s.vol)), slugs = new Set(list.map(s => s.slug));
-    for (const s of SERIES) if (!slugs.has(slug(s.name, s.year))) list.push(prep({ ...s, slug: slug(s.name, s.year) }));
-    const idx = await local('index.json', null);
-    for (const [vol, name, year, count, p, img] of idx?.rows || []) if (!vols.has(vol)) list.push(prep({ slug: 'v' + vol, vol, name, year, count, pub: idx.pubs[p], img: img ? idx.base + img : '' }));
-    all = list; if (!idx) building = null; return list;
+    const lib = await local('library.json', null) || await local('index.json', null), vols = new Map(); all = []; slugs.clear(); gids.clear();
+    for (const s of catalog) { const x = add(prep({ ...s })); vols.set(x.vol, x); }
+    for (const s of SERIES) if (!slugs.has(slug(s.name, s.year))) add(prep({ ...s, slug: slug(s.name, s.year) }));
+    for (const [vol, name, year, count, p, img, gid, low, top] of lib?.rows || []) {
+      const x = vol && vols.get(vol); if (x) { if (gid) { x.gid = gid; gids.set(gid, x); x.top = Math.max(x.top || 0, top); x.low = Math.min(x.low ?? low, low); } continue; }
+      add(prep({ slug: vol ? 'v' + vol : 'g' + gid, vol, gid, name, year, count, pub: lib.pubs[p], img: img ? lib.base + img : '', ...(gid ? { low, top } : {}) }));
+    }
+    if (!lib) building = null; return all;
   })();
 }
 export const rebuild = () => { building = null; };
@@ -62,7 +66,7 @@ export function search(q, max = 60) {
 export async function searchLive(q) {
   const p = parse(q), have = new Set(all.map(s => s.vol)), out = [];
   const j = await cv('search', { resources: 'volume', query: p.name, limit: 50, field_list: 'id,name,start_year,publisher,count_of_issues,image' });
-  for (const v of j.results) { if (!v.name || have.has(v.id)) continue; const s = prep({ slug: 'v' + v.id, vol: v.id, name: v.name.trim(), year: +v.start_year || 0, count: v.count_of_issues, pub: PUB(v.publisher?.name), img: pic(v.image) ? IMG + pic(v.image) : '' }); all.push(s); out.push(s); }
+  for (const v of j.results) { if (!v.name || have.has(v.id)) continue; const s = prep({ slug: 'v' + v.id, vol: v.id, name: v.name.trim(), year: +v.start_year || 0, count: v.count_of_issues, pub: PUB(v.publisher?.name), img: pic(v.image) ? IMG + pic(v.image) : '' }); add(s); out.push(s); }
   return out;
 }
 // Read a cover: score every series name against the words found on it
@@ -73,7 +77,7 @@ export function fromCover(textOnCover) {
     const h = ws.reduce((t, w) => t + hit(w), 0), v = h / ws.length + h * .12; if (h / ws.length >= .6) out.push([v + Math.log2((s.count || 1) + 1) * .025 + (s.core ? .05 : 0), s]); }
   return out.sort((a, b) => b[0] - a[0]).slice(0, 14).map(x => x[1]);
 }
-export const bySlug = k => all.find(s => s.slug === k);
+export const bySlug = k => slugs.get(k) || gids.get(+(/^g(\d+)$/.exec(k)?.[1] || 0));
 // Series that go up to a high issue number are few, so the number alone narrows the choice
 export const canHave = (s, num) => !num || (s.top ? s.top >= +num && s.low <= +num : !s.count || s.count * 1.3 + 5 >= +num);
 export function withNumber(num, pub, text = '') {
@@ -88,15 +92,41 @@ const mem = new Map();
 export function seriesFile(k) { if (!mem.has(k)) mem.set(k, get(k).then(d => { if (!d) mem.delete(k); return d; })); return mem.get(k); }
 async function get(k) {
   if (!/^v\d+$/.test(k) || bySlug(k)?.at) { const d = await local(`series/${k}.json`, null); if (d) return d; }
-  const vol = +(/^v(\d+)$/.exec(k)?.[1] || bySlug(k)?.vol || 0); if (!vol) return null;
+  const me = bySlug(k); if (me && !me.vol && connected()) await adopt(me);
+  const vol = +(/^v(\d+)$/.exec(k)?.[1] || me?.vol || 0), plain = () => numbers(+(me?.gid || /^g(\d+)$/.exec(k)?.[1] || 0), me); if (!vol) return plain();
   const old = await cacheGet('s' + vol).catch(() => null); if (old && (Date.now() - old.at < 7 * 864e5 || !connected())) return old;
-  if (!connected()) return null;
+  if (!connected()) return plain();
   try {
     const rows = []; let s = bySlug(k);
     for (let o = 0; o < 3000; o += 100) { const j = await cv('issues', { filter: 'volume:' + vol, sort: 'id:asc', limit: 100, offset: o, field_list: 'id,issue_number,name,cover_date,image,volume' }); rows.push(...j.results); if (rows.length >= j.number_of_total_results || !j.results.length) break; }
     const d = { name: s?.name || rows[0]?.volume?.name || '', year: s?.year || +(rows[0]?.cover_date || '').slice(0, 4), vol, base: IMG, at: Date.now(), issues: rows.map(i => [i.id, String(i.issue_number), i.name || '', i.cover_date || '', pic(i.image)]).sort((a, b) => parseFloat(a[1]) - parseFloat(b[1]) || a[3].localeCompare(b[3])) };
-    if (!rows.length) return null; await cachePut('s' + vol, d).catch(() => {}); return d;
-  } catch { return old || null; }
+    if (!rows.length) return plain(); await cachePut('s' + vol, d).catch(() => {}); return d;
+  } catch { return old || plain(); }
+}
+// Issue numbers and dates without covers, from the Grand Comics Database files
+async function numbers(gid, s) {
+  const l = gid && (await local(`gcd/i/${gid % 1024}.json`, null))?.[gid]; if (!l) return null;
+  return { name: s?.name || '', year: s?.year || 0, vol: s?.vol || 0, gid, base: IMG, issues: l.map(([n, d]) => [0, n, '', d, '']).sort((a, b) => parseFloat(a[1]) - parseFloat(b[1]) || a[3].localeCompare(b[3])) };
+}
+// With a key, look for the same series on Comic Vine so its covers can be used
+async function adopt(s) {
+  const tried = kv.get('twins', {}), t = tried[s.gid]; if (t?.vol) { s.vol = t.vol; return; } if (t && Date.now() - t.at < 14 * 864e5) return;
+  try { const r = (await cv('search', { resources: 'volume', query: s.name, limit: 50, field_list: 'id,name,start_year,publisher,count_of_issues,image' })).results.filter(v => v.name && squash(v.name).replace(/^the(?=.{3})/, '') === s.q && Math.abs((+v.start_year || 0) - s.year) < 2).sort((a, b) => Math.abs(a.count_of_issues - s.count) - Math.abs(b.count_of_issues - s.count))[0]; if (r) s.vol = r.id; tried[s.gid] = { vol: r?.id || 0, at: Date.now() }; kv.set('twins', tried); } catch { /* stay without covers */ }
+}
+// The barcode list: which comic carries this code. b comes from decodeUPC.
+export async function byBarcode(b) {
+  const code = b.upc.replace(/^0+/, ''), f = await local(`gcd/b/${Number(code.slice(0, -1)) % 1024}.json`, null), l = f?.c?.[code]; if (!l) return [];
+  const exact = b.add ? l.filter(e => e[0] === b.add) : [], num = b.num ? l.filter(e => e[2] === b.num) : [];
+  let hit = exact.length ? exact : num.length ? num : l; if (!exact.length && !num.length && b.num) { const one = [...new Set(l.map(e => e[1]))]; hit = one.length === 1 ? [[b.add, one[0], b.num]] : l; }
+  const seen = new Set(), out = []; out.exact = !!exact.length;
+  for (const [, gid, num] of hit) { if (seen.has(gid + '|' + num)) continue; seen.add(gid + '|' + num); const [name, year, pub] = f.s[gid]; out.push({ num, s: gids.get(gid) || { slug: 'g' + gid, gid, vol: 0, name, year, count: 0, pub: PUB(pub) } }); }
+  return out;
+}
+// Best series for what the photo finder read: same name first, then the closest start year that can hold the issue
+export function match(o) {
+  const fair = s => canHave(s, o.num) && (!o.year || !s.year || s.year <= o.year + 1), sc = s => (s.year && o.start ? -Math.min(Math.abs(s.year - o.start), 30) : 0) + (PUB(o.pub) === s.pub ? 12 : 0) + (s.vol ? 2 : 0) + Math.log2((s.count || 1) + 1);
+  const same = sameName(o.name).filter(fair), pool = same.length ? same : search(o.name).filter(fair).slice(0, 12);
+  return { sure: same.length > 0, list: pool.map(s => [sc(s), s]).sort((a, b) => b[0] - a[0]).map(x => x[1]) };
 }
 export async function seriesInfo(d) {
   if (d.info || !d.vol) return d.info || null; const c = await cacheGet('i' + d.vol).catch(() => null); if (c) return d.info = c; if (!connected()) return null;

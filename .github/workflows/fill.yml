@@ -28,5 +28,5 @@ jobs:
             git diff --cached --quiet || git commit -qm "More comics, round $round"
             git pull --rebase -q -X theirs && git push -q || true
             gh workflow run update.yml || true
-            [ $round = 5 ] || sleep $(( 3780 - ($(date +%s) - start) > 0 ? 3780 - ($(date +%s) - start) : 1 ))
+            [ $round = 5 ] || sleep 3300 # counted from the end of a round, or the next one would be refused as too early
           done

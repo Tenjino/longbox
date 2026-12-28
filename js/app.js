@@ -2,8 +2,9 @@ import { VAULT, TERMS, SERIES, CHAR_HINTS, slug } from './data.js';
 import * as db from './store.js';
 import { valueOf, decade, worthLinks, parseSales, gradeKey, median } from './value.js';
 import { rates, news, local } from './api.js';
-import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, withNumber, canHave, fromCover, bySlug, connected, connect, disconnect, total as listed } from './find.js';
+import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, withNumber, canHave, fromCover, byBarcode, match, bySlug, connected, connect, disconnect, total as listed } from './find.js';
 import { readBarcode, liveReader, readCover, numberFrom } from './scan.js';
+import { finderOn, finderOff, finderConnect, identify } from './finder.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -55,7 +56,7 @@ const tile = (o, { label, sticker = true, miss } = {}) => {
   const own = o.sales && o.id ? o : owned(o), v = own && sticker ? valueOf(own) : {};
   return `<button data-act="open" data-ref="${ref(own || o)}" class="${miss ? 'miss' : own ? 'own' : ''}" aria-label="${esc(o.series)} ${esc(o.num)}${miss ? ', missing' : own ? ', in your collection' : ''}">${cover(own || o, (v?.usd != null ? `<span class="sticker num ${v.kind === 'guess' ? 'rough' : ''}">${v.kind === 'guess' ? '~' : ''}${money(v.usd, undefined, 1)}</span>` : '') + (own?.variant ? '<span class="tag">Variant</span>' : ''))}<span class="lbl">${label ?? `${esc(o.series)}${nn(o)}`}</span></button>`;
 };
-const toast = t => { $('#toast').innerHTML = `<div>${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').innerHTML = '', 2800); };
+const toast = (t, ms = 2800) => { $('#toast').innerHTML = `<div>${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').innerHTML = '', ms); };
 
 /* totals */
 const total = () => S.items.reduce((t, i) => t + (valueOf(i).usd || 0), 0);
@@ -99,7 +100,7 @@ function home() {
   <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
   <section><div class="sh"><h2>Comic news</h2></div><div class="seg" role="group" aria-label="News from">${[['all', 'Everything'], ['Marvel', 'Marvel'], ['DC', 'DC']].map(([v, l]) => `<button data-act="newspub" data-v="${v}" aria-pressed="${S.newsPub === v}">${l}</button>`).join('')}</div><div style="margin-top:16px">${arts.map((a, i) => newsItem(a, i === 0)).join('') || `<p class="soft">${S.ready ? 'No stories right now. Open the app again when you are online.' : 'Loading stories'}</p>`}</div></section>
   ${revs.length ? `<section><div class="sh"><h2>What critics say</h2></div>${revs.map(r => newsItem(r)).join('')}</section>` : ''}
-  <p class="soft small" style="margin-top:24px">Issue data and covers from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. ${stamp(S.fresh.updated)}</p>`;
+  <p class="soft small" style="margin-top:24px">Issue data and covers from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Series, issue numbers and barcodes from the <a href="https://www.comics.org" target="_blank" rel="noopener">Grand Comics Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ${stamp(S.fresh.updated)}</p>`;
 }
 
 const isFirst = i => i.first || String(i.num) === '1';
@@ -149,6 +150,7 @@ function settings() {
   <div class="set"><label for="set-cols"><b>Covers per row</b></label>${opt('cols', [[2, '2'], [3, '3'], [4, '4']])}</div>
   <section><h2>Look</h2><div class="looks">${[['newsstand', 'Newsstand', '#ffd21f', '#fff'], ['midnight', 'Midnight', '#ffd21f', '#1a1426'], ['pop', 'Pop', '#e4232e', '#e9f7ff']].map(([v, l, h, b]) => `<button data-act="look" data-v="${v}" aria-pressed="${s.look === v}"><i style="--h:${h};--b:${b}"></i>${l}</button>`).join('')}</div></section>
   <section><h2>Backup</h2><p class="soft" style="margin-top:4px">Your collection is stored only on this phone. Save a backup now and then so you never lose it.</p><div class="stackb"><button class="btn" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept="application/json,.json" hidden></label></div></section>
+  <section><h2>Photo finder</h2><div class="set"><span>Names a comic from its photo</span><b>${finderOn() ? 'On' : 'Off'}</b></div><button class="btn ${finderOn() ? 'alt' : ''} wide" style="margin-top:14px" data-act="finder">${finderOn() ? 'Manage' : 'Turn on'}</button></section>
   <section><h2>Comic Vine</h2><div class="set"><span>Live lookup of every comic</span><b>${connected() ? 'On' : 'Off'}</b></div><button class="btn ${connected() ? 'alt' : ''} wide" style="margin-top:14px" data-act="connect">${connected() ? 'Manage' : 'Connect your key'}</button></section>
   <section><h2>Updates</h2><div class="set"><span>New issues</span><span class="soft">${day(S.fresh.updated) || 'Not yet'}</span></div><div class="set"><span>Series with full issue lists</span><span class="soft">${S.catalog.series.length || 'Not yet'}</span></div><button class="btn alt wide" style="margin-top:14px" data-act="refresh">Check for updates</button></section>
   <section>${S.items.some(i => i.sample) ? '<button class="btn alt wide" data-act="unsample">Remove sample comics</button>' : ''}<button class="btn danger wide" data-act="wipe" ${S.items.length ? '' : 'disabled'}>Delete my collection</button></section>
@@ -197,6 +199,12 @@ const about = i => i ? `<div class="about">${i.about ? `<p>${esc(i.about)}</p>` 
 const years = d => { const y = d.issues.map(i => +i[3].slice(0, 4)).filter(Boolean); if (!y.length) return d.year || ''; const a = Math.min(...y), b = Math.max(...y); return a === b ? a : `${a} to ${b}`; };
 
 // The user's own free key turns on live lookup of everything Comic Vine has. It never leaves the phone except to Comic Vine.
+function finderSheet(then) {
+  let msg = '', busy = false; const back = stack.at(-1);
+  const m = sheet(() => finderOn() ? `<p>The photo finder is on. When a comic can't be found, your photo goes to Google's AI, which names it.</p><button class="btn danger wide" style="margin-top:16px" data-act="off">Turn off</button>` : `<p>Take a photo of any comic and Google's AI works out which one it is. It needs a free key of your own.</p><ol class="steps"><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>, sign in and create a key. Don't add billing.</li><li>Paste it here.</li></ol>${field('gk', 'Google AI key', '<input id="gk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">')}${msg ? `<p style="margin-top:10px;font-weight:600" role="alert">${esc(msg)}</p>` : ''}<button class="btn wide" style="margin-top:16px" data-act="on" ${busy ? 'disabled' : ''}>${busy ? 'Checking the key' : 'Turn on'}</button><p class="soft small" style="margin-top:12px">Google's terms ask for age 18 or over. On the free plan Google may keep the photos and use them to improve its products, so photograph only the comic. The key is saved only on this phone and is left out of backups.</p>`, { title: 'Photo finder' });
+  const done = t => { pop(); back?.draw(); if (!stack.length) render(true); toast(t); };
+  m.act = { off: () => { finderOff(); done('Photo finder is off'); }, on: async () => { const v = $('#gk', m.el).value; busy = true; msg = ''; m.draw(); try { await finderConnect(v); done('Photo finder is on'); then?.(); } catch (e) { busy = false; msg = { shape: 'That does not look like a full key. Copy it again.', key: 'Google did not accept that key. Copy it again and retry.' }[e.message] || 'Google is not answering. Try again in a minute.'; m.draw(); } } };
+}
 function connectSheet() {
   let msg = '', busy = false, kept = ''; const back = stack.at(-1);
   const m = sheet(() => connected() ? `<p>Connected. Search covers every series on Comic Vine, and each comic shows its story, characters and creators.</p><button class="btn danger wide" style="margin-top:16px" data-act="off">Disconnect</button>` : `<p>This lets the app look up any comic on Comic Vine, more than 160,000 series. It is the same free key you added on GitHub.</p><ol class="steps"><li>Open <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">your Comic Vine key page</a> and copy the key.</li><li>Paste it here.</li></ol>${field('cvk', 'Comic Vine key', '<input id="cvk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">')}${msg ? `<p style="margin-top:10px;font-weight:600" role="alert">${esc(msg)}</p>` : ''}<button class="btn wide" style="margin-top:16px" data-act="on" ${busy ? 'disabled' : ''}>${busy ? 'Checking the key' : 'Connect'}</button>${kept && !busy ? `<button class="btn alt wide" style="margin-top:10px" data-act="keep">Save the key anyway</button>` : ''}<p class="soft small" style="margin-top:12px">The key is saved only on this phone and is left out of backups.</p>`, { title: 'Live lookup' });
@@ -283,7 +291,7 @@ function lookup(pre = {}, photo) {
     if (!ready) return '<p class="soft" style="padding:14px 0">Loading the series list</p>';
     const fits = s => canHave(s, num()) ? (s.top && num() > 99 ? 0 : 1) : 2, out = q.trim() ? search(q).sort((a, b) => fits(a) - fits(b)) : hits || [];
     const foot = live === 'on' ? '<p class="soft" style="padding:14px 0" role="status">Searching all of Comic Vine</p>' : live === 'none' ? '<p class="soft" style="padding:14px 0">Comic Vine has nothing more with that name.</p>' : live === 'bad' ? '<p class="soft" style="padding:14px 0">Comic Vine is not answering. Try again in a minute.</p>' : '';
-    return `${!q.trim() && !hits ? `<p class="soft" style="padding:14px 0">Type a series name. You can add an issue number and a year, like <b>Batman 404</b> or <b>X-Men 1991 1</b>.</p>` : ''}${out.map(row).join('')}${foot}${q.trim() && !connected() ? `<div class="empty"><h3>${out.length ? 'Not the one you need?' : 'Not in the built-in list'}</h3><p>Connect your Comic Vine key to search every series there is.</p><button class="btn" data-act="connect">Connect</button></div>` : ''}<button class="btn alt wide" style="margin-top:16px" data-act="byhand">${q.trim() ? `Add "${esc(q.trim())}" by hand` : 'Add by hand'}</button>`;
+    return `${!q.trim() && !hits ? `<p class="soft" style="padding:14px 0">Type a series name. You can add an issue number and a year, like <b>Batman 404</b> or <b>X-Men 1991 1</b>.</p>` : ''}${out.map(row).join('')}${foot}${q.trim() && !connected() ? `<div class="empty"><h3>${out.length ? 'Not the one you need?' : 'Not in the built-in list'}</h3><p>Take a photo below, or connect your Comic Vine key to search there too.</p><button class="btn" data-act="connect">Connect</button></div>` : ''}<button class="btn wide" style="margin-top:16px" data-act="hunt">${I('cam')}Find it from a photo</button><button class="btn alt wide" style="margin-top:10px" data-act="byhand">${q.trim() ? `Add "${esc(q.trim())}" by hand` : 'Add by hand'}</button>`;
   };
   const show = () => { const e = $('#lres', m.el); if (e) e.innerHTML = res(); };
   const m = sheet(() => `${pre.note ? `<p style="margin-bottom:12px;font-weight:600">${esc(pre.note)}</p>` : ''}<label class="search">${I('find')}<input id="lq" type="search" enterkeyhint="search" placeholder="Batman 404, X-Men 1991..." aria-label="Series name" value="${esc(q)}" autocomplete="off"></label><div id="lres" style="margin-top:8px">${res()}</div>`, { full: true, title: 'Which comic is it?' });
@@ -292,13 +300,13 @@ function lookup(pre = {}, photo) {
   m.live = goLive; m.onclose = () => clearTimeout(timer);
   build(S.catalog.series).then(() => { ready = true; if (pre.cover) hits = fromCover(pre.cover); if (stack.includes(m)) show(); });
   m.act = {
-    connect: connectSheet,
+    connect: connectSheet, hunt: () => hunt(photo, { upc: pre.upc }),
     byhand: () => form({ series: parse(q).name || q, num: num(), year: parse(q).year || 0, pub: pre.pub, upc: pre.upc, variant: pre.variant || '' }, photo),
     pickseries: async (_, s) => {
       const o = { series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, grade: pre.grade || 'Raw', variant: pre.variant || '', chars: s.chars || [] };
       toast('Opening ' + s.name); const d = await seriesFile(s.slug); if (!stack.includes(m)) return; $('#toast').innerHTML = '';
       if (!d) { toast('Type the issue number. Longbox adds the cover when it can.'); if (s.count <= 12) o.year = s.year; return form({ ...o, num: num() }, photo); }
-      const mk = x => ({ ...o, cid: x[0], num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4) || s.year, img: x[4] ? d.base + x[4] : '' }), hit = num() && d.issues.filter(x => String(x[1]) === String(num()));
+      const mk = x => ({ ...o, cid: x[0] || undefined, ...(x[1] ? {} : { book: 1 }), num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4) || s.year, img: x[4] ? d.base + x[4] : '' }), hit = num() && d.issues.filter(x => String(x[1]) === String(num()));
       hit?.length === 1 ? form(mk(hit[0]), photo) : issuePick(s, d, mk, photo, hit?.length ? num() : '');
     },
   };
@@ -335,16 +343,39 @@ function camOff() { cam.on = false; cam.stream?.getTracks().forEach(t => t.stop(
 function grab(v, max = 1400) { const c = document.createElement('canvas'), w = v.videoWidth || v.naturalWidth || v.width, h = v.videoHeight || v.naturalHeight || v.height, k = Math.min(1, max / Math.max(w, h)); c.width = w * k; c.height = h * k; c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, c.width, c.height); return c; }
 async function loop() { const look = liveReader(); while (cam.on) { const v = $('#vid'); if (!v) return camOff(); if (stack.length) cam.free = Date.now(); else if (v.videoWidth) { try { const c = grab(v, 1920), b = await look(c); if (stack.length) continue; if (b && cam.on && (b.upc + b.num !== cam.last || Date.now() - cam.free > 5000)) { cam.last = b.upc + b.num; navigator.vibrate?.(60); found(b, null); } } catch { say('Take a picture of the cover'); return; } } await new Promise(r => setTimeout(r, 120)); } }
 async function found(b, photo, hits, text) {
+  if (!hits) await build(S.catalog.series).catch(() => {}); const list = await byBarcode(b).catch(() => []);
   const k = kv.get('upc', {})[b.upc], variant = b.cover > 1 ? `Cover ${b.cover}` : '', pr = b.printing > 1 ? `Printing ${b.printing}` : '', v = [variant, pr].filter(Boolean).join(', ');
+  if (list.length === 1 && (list.exact || !(k && b.num))) { await known(list[0].s, list[0].num || b.num || '', { variant: v, upc: b.upc }, photo); return toast(list.exact || b.num ? 'Found by its barcode. Check it before saving.' : 'Found by its barcode. Check the issue number.'); }
+  if (list.length > 1 && (list.exact || !(k && b.num))) { const one = [...new Set(list.map(x => x.num))]; return lookup({ hits: [...new Set(list.map(x => x.s))], num: b.num || (one.length === 1 ? one[0] : ''), pub: b.pub, upc: b.upc, variant: v, note: 'This barcode was used on more than one comic. Pick yours.' }, photo); }
   if (k && b.num) return k.ss ? build(S.catalog.series).then(() => seriesFile(k.ss)).then(d => { const x = d?.issues.find(x => String(x[1]) === b.num); form({ ...k, num: b.num, variant: v, upc: b.upc, ...(x ? { cid: x[0], name: x[2], year: +(x[3] || '').slice(0, 4), img: d.base + x[4] } : {}) }, photo); }) : form({ ...k, num: b.num, variant: v, upc: b.upc }, photo);
   hits = (hits || []).filter(s => canHave(s, b.num) && (!b.pub || s.pub === b.pub));
   if (b.num > 99) { await build(S.catalog.series).catch(() => {}); hits = [...new Set([...withNumber(b.num, b.pub, text), ...hits])].slice(0, 25); }
   lookup({ hits: hits?.length ? hits : null, num: b.num, pub: b.pub, upc: b.upc, variant: v, note: `Barcode read${b.num ? `: issue #${b.num}` : ''}${v ? ` (${v.toLowerCase()})` : ''}. ${hits.length ? 'Pick the series below or type its name' : 'Type the series name'} once, and Longbox remembers it for next time.` }, photo);
 }
+// Opens the add form for a series and number, with everything the library knows about that issue
+async function known(s, num, more, photo) {
+  const o = { series: s.name, pub: s.pub, ss: s.slug, syear: s.year, num: String(num), chars: s.chars || [], ...more }, d = await seriesFile(s.slug).catch(() => null), hit = d?.issues.filter(x => String(x[1]) === String(num)) || [], x = hit.length === 1 || num ? hit[0] : null;
+  if (x) Object.assign(o, { cid: x[0] || undefined, name: x[2], year: +(x[3] || '').slice(0, 4) || o.year, img: x[4] ? d.base + x[4] : '' }); else if (!num) o.year ||= s.year;
+  if (!num) o.book = 1; form(o, photo);
+}
+// Photo finder: ask first time for a key, then send the picture and open the comic it names
+async function hunt(photo, extra = {}) {
+  if (!finderOn()) return finderSheet(() => hunt(photo, extra));
+  if (!photo) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { if (!i.files[0]) return; try { hunt(await shrink(i.files[0]), extra); } catch { toast('That picture could not be opened'); } }; return i.click(); }
+  toast('Finding this comic from your photo', 60000); let o; const hush = () => { $('#toast').innerHTML = ''; };
+  try { [o] = await Promise.all([identify(photo), build(S.catalog.series).catch(() => {})]); }
+  catch (e) { hush(); toast({ key: 'Google did not accept your key. Open Settings to change it.', limit: 'Google\'s free limit is used up for now. Try again in a minute, or tomorrow.' }[e.message] || 'The photo finder is not answering. Try again in a minute.'); return false; }
+  hush(); if (!o) { toast('The finder could not tell which comic this is. Try a straighter photo of the whole cover.'); return false; }
+  const more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year, upc: extra.upc };
+  let { sure, list } = match(o); if (!sure && connected()) { await searchLive(o.name).catch(() => {}); ({ sure, list } = match(o)); }
+  if (sure) await known(list[0], o.num, more, photo); else form({ series: o.name, num: o.num, pub: o.pub, book: o.num ? 0 : 1, ...more }, photo);
+  toast(`This looks like ${o.name}${o.num ? ' #' + o.num : ''}. Check it before saving.`); return true;
+}
 async function still(c) {
   const small = grab(c, 1800), photo = grab(c, 900).toDataURL('image/jpeg', .82);
   say('Reading the barcode'); let b = null; try { b = await readBarcode(c, small); } catch { /* go on to the cover text */ }
-  if (b && kv.get('upc', {})[b.upc]) { say(''); return found(b, photo); }
+  if (b) { await build(S.catalog.series).catch(() => {}); if (kv.get('upc', {})[b.upc] || (await byBarcode(b).catch(() => [])).length) { say(''); return found(b, photo); } }
+  if (finderOn()) { say('Finding this comic'); const ok = await hunt(photo, { upc: b?.upc }); if (ok) return say(''); }
   let got = null; try { got = await Promise.race([readCover(c, n => say(['Looking for a grading label', 'Reading the cover', 'Almost done'][n - 1])), new Promise((_, n) => setTimeout(n, 60000))]); } catch { /* offline or blocked */ }
   say(''); await build(S.catalog.series).catch(() => {});
   const l = got?.label, s0 = l && (resolve(l.name, l.year) || resolve(l.name));
@@ -367,7 +398,7 @@ const A = {
   remove: (_, o) => ask('Remove this comic?', `${o.series}${o.num ? ' #' + o.num : ''} will be deleted from this phone.`, 'Remove', async () => { await db.delItem(o.id); photos.delete(o.id); S.items = S.items.filter(i => i.id !== o.id); track(); closeAll(); render(true); toast('Comic removed'); }),
   tog: v => { S.col[v] = !S.col[v]; redraw(); }, pubf: v => { S.col.pub = S.col.pub === v ? '' : v; redraw(); }, decf: v => { S.col.dec = S.col.dec === +v ? 0 : +v; redraw(); }, charf: v => { const c = S.col.chars; S.col.chars = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; redraw(); }, sortf: v => { S.col.sort = v; redraw(); },
   clearf: () => { Object.assign(S.col, { q: '', pub: '', dec: 0, chars: [], first: false, variant: false, key: false, graded: false, unpriced: false }); redraw(); },
-  look: v => { setPref('look', v); }, connect: () => connectSheet(), camon: camOn, shoot: () => { const v = $('#vid'); if (v?.videoWidth) still(grab(v, 1800)); },
+  look: v => { setPref('look', v); }, connect: () => connectSheet(), finder: () => finderSheet(), camon: camOn, shoot: () => { const v = $('#vid'); if (v?.videoWidth) still(grab(v, 1800)); },
   sample, unsample: async () => { for (const i of S.items.filter(i => i.sample)) await db.delItem(i.id); S.items = S.items.filter(i => !i.sample); kv.set('hist', []); track(); render(true); toast('Sample comics removed'); },
   wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. Save a backup first if you may want them back.`, 'Delete all', async () => { await db.clearAll(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
   refresh: async () => { toast('Checking for updates'); const f = kv.get('news', null); if (f) { f.at = 0; kv.set('news', f); } await load(true); toast('Up to date'); },
@@ -418,7 +449,7 @@ async function fill(list) {
   let n = 0;
   for (const i of list) {
     if (i.img && i.cid) continue;
-    await build(S.catalog.series); if (!i.ss) { const s0 = resolve(i.series, i.year); if (!s0) continue; i.ss = s0.slug; i.syear = s0.year; }
+    await build(S.catalog.series); if (!i.ss) { const s0 = resolve(i.series, i.year); if (!s0) continue; i.ss = s0.slug; i.syear = s0.year; } else { const now = bySlug(i.ss); if (now && now.slug !== i.ss) i.ss = now.slug; }
     const d = await seriesFile(i.ss), x = d?.issues.find(x => String(x[1]) === String(i.num)); if (!x) continue;
     i.cid ||= x[0]; i.name ||= x[2]; i.year ||= +(x[3] || '').slice(0, 4); if (!i.img && x[4]) i.img = d.base + x[4]; await db.putItem(i); n++;
   }

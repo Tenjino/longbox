@@ -12,4 +12,6 @@ A phone app for a personal comic collection: scan comics, see what is missing, a
 2. Settings > Secrets and variables > Actions > New repository secret: `COMICVINE_KEY`, from https://comicvine.gamespot.com/api (free, personal use).
 3. Actions > Update and publish > Run workflow.
 
+Series, issue numbers and barcodes: [Grand Comics Database](https://www.comics.org), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The app's `data/gcd` and `data/library.json` files are adapted from it (filtered, joined and split) and carry the same licence. They are built at publish time by `scripts/library.sh`.
+
 Issue data and cover links: [Comic Vine](https://comicvine.gamespot.com). Barcode reading: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT). Fonts: Bowlby One and Barlow (SIL OFL).
