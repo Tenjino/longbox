@@ -26,13 +26,13 @@ export function parseFeed(xml, source) {
   return [...xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/g)].map(([, b]) => {
     const tag = t => un((new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`).exec(b) || [])[1] || ''), cats = [...b.matchAll(/<category[^>]*>([\s\S]*?)<\/category>/g)].map(m => un(m[1])).join(' '), title = tag('title').replace(/<[^>]+>/g, ''), all = title + ' ' + cats, d = new Date(tag('pubDate'));
     if (/television|movies|video games|gaming|cartoons|podcast/i.test(cats)) return null; const m = MARVEL.test(all), c = DC.test(all); if (!m && !c || isNaN(d)) return null;
-    return { title, link: tag('link'), date: d.toISOString().slice(0, 19) + 'Z', source, img: (/<(?:media:content|media:thumbnail|enclosure)[^>]*url="([^"]+)"/.exec(b) || /<img[^>]+src="([^"]+)"/.exec(un(b)) || [])[1]?.replace(/&amp;/g, '&') || '', pub: m && c ? 'both' : m ? 'Marvel' : 'DC', review: /review|round-up/i.test(all) };
+    return { title, link: tag('link'), date: d.toISOString().slice(0, 19) + 'Z', source, img: (/<(?:media:content|media:thumbnail|enclosure)[^>]*url="([^"]+)"/.exec(b) || /<img[^>]+src="([^"]+)"/.exec(un(b)) || [])[1]?.replace(/&amp;/g, '&') || '', pub: m && c ? 'both' : m ? 'Marvel' : 'DC', review: /\breviews?\b|round-up/i.test(all) };
   }).filter(n => n && /^https:/.test(n.link));
 }
 async function news() {
   const old = await read('data/news.json', { items: [] }), got = [];
   for (const [n, u] of [['AIPT', 'https://aiptcomics.com/feed/'], ['Bleeding Cool', 'https://bleedingcool.com/comics/feed/'], ['The Beat', 'https://www.comicsbeat.com/feed/']]) try { const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (!r.ok) throw Error(r.status); got.push(...parseFeed(await r.text(), n)); } catch (e) { console.log('News skipped:', n, e.message); }
-  if (!got.length) return; const seen = new Set(); await write('data/news.json', { updated: now, items: [...got, ...old.items].filter(n => !seen.has(n.link) && seen.add(n.link)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60) }); console.log('News:', got.length);
+  if (!got.length) return; const seen = new Set(); await write('data/news.json', { updated: now, items: [...got, ...old.items].map(n => /\bpreview\b/i.test(n.title) && !/\breviews?\b/i.test(n.title) ? { ...n, review: false } : n).filter(n => !seen.has(n.link) && seen.add(n.link)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60) }); console.log('News:', got.length);
 }
 /* new issues from the last two weeks */
 async function fresh() {

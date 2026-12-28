@@ -69,12 +69,12 @@ function spark() {
 /* ---------- pages ---------- */
 const stamp = d => d ? `Updated ${day(d)}` : '';
 function newsItem(n, lead) {
-  return `<a class="news ${lead ? 'lead' : ''}" href="${safe(n.link)}" target="_blank" rel="noopener"><span class="pic" style="display:block">${safe(n.img) ? `<img src="${safe(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span><span><h3>${esc(n.title)}</h3><p>${esc(n.source)}, ${day(n.date)}</p></span></a>`;
+  return `<a class="news ${lead ? 'lead' : ''} ${safe(n.img) ? '' : 'nopic'}" href="${safe(n.link)}" target="_blank" rel="noopener"><span class="pic" style="display:block">${safe(n.img) ? `<img src="${safe(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span><span><h3>${esc(n.title)}</h3><p>${esc(n.source)}, ${day(n.date)}</p></span></a>`;
 }
 function home() {
   const t = total(), n = S.items.length, pub = p => S.fresh.issues.filter(i => i.pub === p);
   const list = S.news.filter(x => S.newsPub === 'all' || x.pub === S.newsPub || x.pub === 'both');
-  const arts = list.filter(x => !x.review).slice(0, 8), revs = list.filter(x => x.review).slice(0, 6);
+  const stories = list.filter(x => !x.review), top = stories.slice(0, 8).find(x => safe(x.img)), arts = [top, ...stories.filter(x => x !== top)].filter(Boolean).slice(0, 8), revs = list.filter(x => x.review).slice(0, 6);
   const rail = p => pub(p).length ? `<div class="pubhead ${p}"><b>${p}</b><span class="soft">${pub(p).length} new ${pub(p).length > 1 ? 'issues' : 'issue'}</span></div><div class="rail">${pub(p).map(i => tile(i, { sticker: false, label: `${esc(i.series)} #${esc(i.num)}${owned(i) ? '<small>You have it</small>' : ''}` })).join('')}</div>` : '';
   return `<div class="hero"><div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${priced()} with a sale price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`

@@ -21,7 +21,7 @@ export function sortNews(source, it) {
   const m = MARVEL.test(all), d = DC.test(all); if (!m && !d) return null;
   const doc = new DOMParser().parseFromString(it.description || it.content || '', 'text/html');
   const img = it.enclosure?.link || it.thumbnail || doc.querySelector('img')?.getAttribute('src') || '';
-  return { title: new DOMParser().parseFromString(it.title, 'text/html').body.textContent, link: it.link, date: it.pubDate.replace(' ', 'T') + 'Z', source, img, pub: m && d ? 'both' : m ? 'Marvel' : 'DC', review: /review|round-up/i.test(all) };
+  return { title: new DOMParser().parseFromString(it.title, 'text/html').body.textContent, link: it.link, date: it.pubDate.replace(' ', 'T') + 'Z', source, img, pub: m && d ? 'both' : m ? 'Marvel' : 'DC', review: /\breviews?\b|round-up/i.test(all) };
 }
 export async function news() {
   const base = await local('news.json', { items: [] });
