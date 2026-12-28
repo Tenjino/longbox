@@ -1,0 +1,170 @@
+{
+"updated": "2026-12-28T09:00:00Z",
+"week": "2026-12-23",
+"issues": [
+{
+"series": "X-Men",
+"num": "43",
+"pub": "Marvel",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10266025-cover.jpg",
+"id": 1205991,
+"url": "https://comicvine.gamespot.com/x-men-43/4000-1205991/",
+"date": "2026-12-23",
+"chars": [
+"X-Men",
+"Magneto",
+"Magik"
+]
+},
+{
+"series": "Uncanny X-Men",
+"num": "40",
+"pub": "Marvel",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10266008-cover.jpg",
+"id": 1205985,
+"url": "https://comicvine.gamespot.com/uncanny-x-men-40/4000-1205985/",
+"date": "2026-12-23",
+"chars": [
+"X-Men"
+]
+},
+{
+"series": "Miles Morales: Spider-Man",
+"num": "5",
+"pub": "Marvel",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265988-cover.jpg",
+"id": 1205970,
+"url": "https://comicvine.gamespot.com/miles-morales-spider-man-5/4000-1205970/",
+"date": "2026-12-23",
+"chars": [
+"Miles Morales",
+"Spider-Man"
+]
+},
+{
+"series": "Fantastic Four: Incursions",
+"num": "1",
+"pub": "Marvel",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265942-cover.jpg",
+"id": 1205952,
+"url": "https://comicvine.gamespot.com/fantastic-four-incursions-1/4000-1205952/",
+"date": "2026-12-23",
+"chars": [
+"Fantastic Four",
+"Hulk"
+]
+},
+{
+"series": "The Punisher",
+"num": "12",
+"pub": "Marvel",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265995-cover.jpg",
+"id": 1205975,
+"url": "https://comicvine.gamespot.com/the-punisher-12/4000-1205975/",
+"date": "2026-12-23",
+"chars": [
+"Punisher"
+]
+},
+{
+"series": "Jessica Jones: Alias",
+"num": "1",
+"pub": "Marvel",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265982-cover.jpg",
+"id": 1205966,
+"url": "https://comicvine.gamespot.com/jessica-jones-alias-1/4000-1205966/",
+"date": "2026-12-23",
+"chars": [
+"Jessica Jones",
+"Luke Cage"
+]
+},
+{
+"series": "Superman",
+"num": "45",
+"pub": "DC",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10266002-cover.jpg",
+"id": 1205980,
+"url": "https://comicvine.gamespot.com/superman-45/4000-1205980/",
+"date": "2026-12-23",
+"chars": [
+"Superman"
+]
+},
+{
+"series": "Justice League Unlimited",
+"num": "26",
+"pub": "DC",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265983-cover.jpg",
+"id": 1205967,
+"url": "https://comicvine.gamespot.com/justice-league-unlimited-26/4000-1205967/",
+"date": "2026-12-23",
+"chars": [
+"Justice League",
+"Batman",
+"Superman"
+]
+},
+{
+"series": "The Flash",
+"num": "40",
+"pub": "DC",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265946-cover.jpg",
+"id": 1205954,
+"url": "https://comicvine.gamespot.com/the-flash-40/4000-1205954/",
+"date": "2026-12-23",
+"chars": [
+"The Flash"
+]
+},
+{
+"series": "Harley Quinn",
+"num": "69",
+"pub": "DC",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10265962-cover.jpg",
+"id": 1205960,
+"url": "https://comicvine.gamespot.com/harley-quinn-69/4000-1205960/",
+"date": "2026-12-23",
+"chars": [
+"Harley Quinn",
+"Poison Ivy"
+]
+},
+{
+"series": "Zatanna",
+"num": "9",
+"pub": "DC",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10266027-cover.jpg",
+"id": 1205993,
+"url": "https://comicvine.gamespot.com/zatanna-9/4000-1205993/",
+"date": "2026-12-23",
+"chars": [
+"Zatanna"
+]
+},
+{
+"series": "Wonder Woman",
+"num": "40",
+"pub": "DC",
+"img": "https://comicvine.gamespot.com/a/uploads/scale_medium/11161/111615891/10266024-cover.jpg",
+"id": 1205990,
+"url": "https://comicvine.gamespot.com/wonder-woman-40/4000-1205990/",
+"date": "2026-12-23",
+"chars": [
+"Wonder Woman"
+]
+},
+{
+"series": "Green Lantern",
+"num": "42",
+"pub": "DC",
+"img": "",
+"id": 1205958,
+"url": "https://comicvine.gamespot.com/green-lantern-42/4000-1205958/",
+"date": "2026-12-23",
+"chars": [
+"Green Lantern"
+]
+}
+]
+}
