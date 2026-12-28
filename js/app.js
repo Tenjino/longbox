@@ -2,7 +2,7 @@ import { VAULT, TERMS, SERIES, CHAR_HINTS, slug } from './data.js';
 import * as db from './store.js';
 import { valueOf, decade, worthLinks, parseSales, gradeKey, median } from './value.js';
 import { rates, news, local } from './api.js';
-import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, fromCover, bySlug, connected, connect, disconnect, total as listed } from './find.js';
+import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, withNumber, canHave, fromCover, bySlug, connected, connect, disconnect, total as listed } from './find.js';
 import { readBarcode, liveReader, readCover, numberFrom } from './scan.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -281,7 +281,7 @@ function lookup(pre = {}, photo) {
   const row = s => `<button class="srow" data-act="pickseries" data-ref="${ref(s)}">${cover({ series: s.name, num: num() || '1', pub: s.pub, year: s.year, img: s.img || '' })}<span><b>${esc(s.name)}</b><br><span class="soft small">${esc([s.pub, s.year ? 'from ' + s.year : '', s.count ? s.count + (s.count > 1 ? ' issues' : ' issue') : ''].filter(Boolean).join(', '))}</span></span></button>`;
   const res = () => {
     if (!ready) return '<p class="soft" style="padding:14px 0">Loading the series list</p>';
-    const out = q.trim() ? search(q) : hits || [];
+    const fits = s => canHave(s, num()) ? (s.top && num() > 99 ? 0 : 1) : 2, out = q.trim() ? search(q).sort((a, b) => fits(a) - fits(b)) : hits || [];
     const foot = live === 'on' ? '<p class="soft" style="padding:14px 0" role="status">Searching all of Comic Vine</p>' : live === 'none' ? '<p class="soft" style="padding:14px 0">Comic Vine has nothing more with that name.</p>' : live === 'bad' ? '<p class="soft" style="padding:14px 0">Comic Vine is not answering. Try again in a minute.</p>' : '';
     return `${!q.trim() && !hits ? `<p class="soft" style="padding:14px 0">Type a series name. You can add an issue number and a year, like <b>Batman 404</b> or <b>X-Men 1991 1</b>.</p>` : ''}${out.map(row).join('')}${foot}${q.trim() && !connected() ? `<div class="empty"><h3>${out.length ? 'Not the one you need?' : 'Not in the built-in list'}</h3><p>Connect your Comic Vine key to search every series there is.</p><button class="btn" data-act="connect">Connect</button></div>` : ''}<button class="btn alt wide" style="margin-top:16px" data-act="byhand">${q.trim() ? `Add "${esc(q.trim())}" by hand` : 'Add by hand'}</button>`;
   };
@@ -333,15 +333,17 @@ async function camOn() {
 }
 function camOff() { cam.on = false; cam.stream?.getTracks().forEach(t => t.stop()); cam.stream = null; }
 function grab(v, max = 1400) { const c = document.createElement('canvas'), w = v.videoWidth || v.naturalWidth || v.width, h = v.videoHeight || v.naturalHeight || v.height, k = Math.min(1, max / Math.max(w, h)); c.width = w * k; c.height = h * k; c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, c.width, c.height); return c; }
-async function loop() { const look = liveReader(); while (cam.on) { const v = $('#vid'); if (!v) return camOff(); if (stack.length) cam.free = Date.now(); else if (v.videoWidth) { try { const c = grab(v), b = await look(c); if (stack.length) continue; if (b && cam.on && (b.upc + b.num !== cam.last || Date.now() - cam.free > 5000)) { cam.last = b.upc + b.num; navigator.vibrate?.(60); found(b, null); } } catch { say('Take a picture of the cover'); return; } } await new Promise(r => setTimeout(r, 120)); } }
-function found(b, photo, hits) {
+async function loop() { const look = liveReader(); while (cam.on) { const v = $('#vid'); if (!v) return camOff(); if (stack.length) cam.free = Date.now(); else if (v.videoWidth) { try { const c = grab(v, 1920), b = await look(c); if (stack.length) continue; if (b && cam.on && (b.upc + b.num !== cam.last || Date.now() - cam.free > 5000)) { cam.last = b.upc + b.num; navigator.vibrate?.(60); found(b, null); } } catch { say('Take a picture of the cover'); return; } } await new Promise(r => setTimeout(r, 120)); } }
+async function found(b, photo, hits, text) {
   const k = kv.get('upc', {})[b.upc], variant = b.cover > 1 ? `Cover ${b.cover}` : '', pr = b.printing > 1 ? `Printing ${b.printing}` : '', v = [variant, pr].filter(Boolean).join(', ');
   if (k && b.num) return k.ss ? build(S.catalog.series).then(() => seriesFile(k.ss)).then(d => { const x = d?.issues.find(x => String(x[1]) === b.num); form({ ...k, num: b.num, variant: v, upc: b.upc, ...(x ? { cid: x[0], name: x[2], year: +(x[3] || '').slice(0, 4), img: d.base + x[4] } : {}) }, photo); }) : form({ ...k, num: b.num, variant: v, upc: b.upc }, photo);
-  lookup({ hits: hits?.length ? hits : null, num: b.num, pub: b.pub, upc: b.upc, variant: v, note: `Barcode read${b.num ? `: issue #${b.num}` : ''}${v ? ` (${v.toLowerCase()})` : ''}. Type the series name once and Longbox remembers it for next time.` }, photo);
+  hits = (hits || []).filter(s => canHave(s, b.num) && (!b.pub || s.pub === b.pub));
+  if (b.num > 99) { await build(S.catalog.series).catch(() => {}); hits = [...new Set([...withNumber(b.num, b.pub, text), ...hits])].slice(0, 25); }
+  lookup({ hits: hits?.length ? hits : null, num: b.num, pub: b.pub, upc: b.upc, variant: v, note: `Barcode read${b.num ? `: issue #${b.num}` : ''}${v ? ` (${v.toLowerCase()})` : ''}. ${hits.length ? 'Pick the series below or type its name' : 'Type the series name'} once, and Longbox remembers it for next time.` }, photo);
 }
 async function still(c) {
   const small = grab(c, 1800), photo = grab(c, 900).toDataURL('image/jpeg', .82);
-  say('Reading the barcode'); let b = null; try { b = await readBarcode(small); } catch { /* go on to the cover text */ }
+  say('Reading the barcode'); let b = null; try { b = await readBarcode(c, small); } catch { /* go on to the cover text */ }
   if (b && kv.get('upc', {})[b.upc]) { say(''); return found(b, photo); }
   let got = null; try { got = await Promise.race([readCover(c, n => say(['Looking for a grading label', 'Reading the cover', 'Almost done'][n - 1])), new Promise((_, n) => setTimeout(n, 60000))]); } catch { /* offline or blocked */ }
   say(''); await build(S.catalog.series).catch(() => {});
@@ -353,7 +355,7 @@ async function still(c) {
     form(o, photo); return toast(`Label read: ${s0.name} #${l.num}${l.grade ? ', ' + l.grade : ''}. Check it before saving.`);
   }
   const hits = got?.text ? fromCover(got.text) : [];
-  if (b) return found(b, photo, hits);
+  if (b) return found(b, photo, hits, got?.text);
   lookup({ hits: hits.length ? hits : null, q: l?.name || '', num: l?.num || numberFrom(got?.text || ''), note: hits.length ? 'These look closest to your cover. Pick the right one, or type the name.' : 'The title on this cover could not be read. Type the first few letters instead.' }, photo);
 }
 
@@ -384,7 +386,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; const { act, v, ref: r } = b.dataset;
   const top = [...stack].reverse().find(s => s.act?.[act] && s.el.contains(b)); (top ? top.act[act] : A[act])?.(v, r && reg.get(r));
 });
-document.addEventListener('change', async e => { const t = e.target; if (t.dataset.set) setPref(t.dataset.set, t.dataset.set === 'cols' ? +t.value : t.value); if (t.id === 'restore' && t.files[0]) restore(t.files[0]); if (t.id === 'pfile' && t.files[0]) { try { still(grab(await createImageBitmap(t.files[0], { imageOrientation: 'from-image' }), 2800)); } catch { toast('That picture could not be opened'); } t.value = ''; } });
+document.addEventListener('change', async e => { const t = e.target; if (t.dataset.set) setPref(t.dataset.set, t.dataset.set === 'cols' ? +t.value : t.value); if (t.id === 'restore' && t.files[0]) restore(t.files[0]); if (t.id === 'pfile' && t.files[0]) { try { still(grab(await createImageBitmap(t.files[0], { imageOrientation: 'from-image' }), 3200)); } catch { toast('That picture could not be opened'); } t.value = ''; } });
 document.addEventListener('input', e => { if (e.target.id === 'colq') { S.col.q = e.target.value; $('#colgrid').innerHTML = gridHTML(); } });
 document.addEventListener('load', e => { if (e.target.tagName === 'IMG') e.target.naturalWidth > 2 ? e.target.classList.add('ok') : e.target.remove(); }, true);
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);

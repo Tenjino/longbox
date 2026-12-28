@@ -17,6 +17,7 @@ async function cv(path, q) {
   const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000) });
   if (!r.ok) throw Error(`Comic Vine answered ${r.status}`); const j = await r.json(); if (j.status_code !== 1) throw Error('Comic Vine: ' + j.error); return j;
 }
+const span = l => { const n = l.map(i => parseInt(i[1])).filter(Number.isFinite); return n.length ? { low: Math.min(...n), top: Math.max(...n) } : {}; };
 const stop = e => /budget| 4\d\d|Key|limit/i.test(e.message);
 // Comic Vine sometimes chokes on one big question. Then it is split in half, and a part that still fails waits for the next run.
 let bad = 0;
@@ -82,7 +83,7 @@ async function catalog() {
       const rows = []; for (let o = 0; ; o += 100) { const j = await cv('issues', { filter: 'volume:' + vol, sort: 'cover_date:asc', limit: 100, offset: o, field_list: 'id,issue_number,name,cover_date,image' }); rows.push(...j.results); if (!j.results.length || rows.length >= j.number_of_total_results) break; }
       const base = BASE, issues = rows.map(issueRow).sort(order);
       if (!issues.length) continue; const oldFile = await read(`data/series/${s.slug}.json`, {}); await write(`data/series/${s.slug}.json`, { name: s.name, year: s.year, vol, base, info: oldFile.info, issues });
-      by.set(s.slug, { slug: s.slug, name: s.name, year: s.year, end: +(rows.at(-1).cover_date || '').slice(0, 4) || undefined, pub: s.pub, chars: s.chars, vol, count: issues.length, img: issues[0][4] ? base + issues[0][4] : '', core: 1, info: have?.info, at: now });
+      by.set(s.slug, { slug: s.slug, name: s.name, year: s.year, end: +(rows.at(-1).cover_date || '').slice(0, 4) || undefined, pub: s.pub, chars: s.chars, vol, count: issues.length, ...span(issues), img: issues[0][4] ? base + issues[0][4] : '', core: 1, info: have?.info, at: now });
       for (const v of VAULT.filter(v => norm(v.series) === norm(s.name))) { const h = issues.find(i => i[1] === v.num && Math.abs(+i[3].slice(0, 4) - v.year) <= 1); if (h?.[4]) covers[slug(v.series, v.year) + '-' + v.num] = base + h[4]; }
       console.log('Series:', s.name, s.year, issues.length); await save();
     } catch (e) { if (e.message === 'budget') { console.log('Request budget used. The next run continues.'); break; } console.log('Skipped', s.name, e.message); if (stop(e)) break; }
@@ -130,7 +131,7 @@ async function deep({ rows, pubs }) {
       if (!done) throw Error('budget');
       for (const r of part) { const issues = got.get(r[0]).map(issueRow).sort(order); if (!issues.length) continue; const slugv = 'v' + r[0], old = await read(`data/series/${slugv}.json`, {}), ends = issues.map(i => +i[3].slice(0, 4)).filter(Boolean);
         await write(`data/series/${slugv}.json`, { name: r[1], year: r[2], vol: r[0], base: BASE, info: old.info, issues });
-        const h = have.get(r[0]); have.set(r[0], { slug: slugv, name: r[1], year: r[2], end: ends.length ? Math.max(...ends) : undefined, pub: pubs[r[4]], chars: h?.chars || [], vol: r[0], count: issues.length, img: r[5] ? BASE + 'scale_small/' + r[5] : '', info: h?.info, at: now }); n++; }
+        const h = have.get(r[0]); have.set(r[0], { slug: slugv, name: r[1], year: r[2], end: ends.length ? Math.max(...ends) : undefined, pub: pubs[r[4]], chars: h?.chars || [], vol: r[0], count: issues.length, ...span(issues), img: r[5] ? BASE + 'scale_small/' + r[5] : '', info: h?.info, at: now }); n++; }
       }, 1);
       await write('data/catalog.json', { updated: now, series: [...cat.series.filter(s => !s.vol), ...have.values()] }); // keep what is done if the run is cut off
     }

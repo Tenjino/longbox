@@ -18,18 +18,30 @@ export function decodeUPC(text) {
   return r;
 }
 // The 5 small digits name the issue, but they only read at some sizes and angles, so several are tried.
+// Each pose is [size, tilt in degrees, 1 = grey with stronger contrast]. Strong contrast separates thin, blurry bars.
 // Older comics have no small digits, so a plain read is the fallback.
-const POSES = [[1, 0], [.75, 0], [.62, 0], [1, 3], [.75, -3], [.85, 0], [.7, 4], [1.4, 1]];
-const pose = (c, [k, deg]) => { const d = document.createElement('canvas'); d.width = c.width * k; d.height = c.height * k; const x = d.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#fff'; x.fillRect(0, 0, d.width, d.height); x.translate(d.width / 2, d.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(c, -d.width / 2, -d.height / 2, d.width, d.height); return x.getImageData(0, 0, d.width, d.height); };
+const LIVE = [[1, 0, 1], [.75, 0, 0], [1, -3, 1], [1, 0, 0], [.62, 0, 0], [1, 3, 1], [.75, -3, 0], [.85, 0, 1], [.7, 4, 0], [1.4, 1, 1]];
+const FULL = [[1, 0, 1], [1, -3, 1], [1, 1, 1], [1, 3, 1], [1, -2, 1], [1, -4, 1], [1, 4, 1], [1, 2, 1], [1, 0, 0], [1.5, 3, 0], [1.5, -3, 0]];
+const SMALL = [[1, 0, 0], [.75, 0, 0], [.62, 0, 0], [1, 3, 0], [.75, -3, 0], [.85, 0, 0], [.7, 4, 0], [1.4, 1, 0]];
+function pose(c, [k, deg, strong]) {
+  const d = document.createElement('canvas'); d.width = c.width * k; d.height = c.height * k; const x = d.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, d.width, d.height); x.translate(d.width / 2, d.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(c, -d.width / 2, -d.height / 2, d.width, d.height);
+  const im = x.getImageData(0, 0, d.width, d.height);
+  if (strong) for (let p = im.data, i = 0; i < p.length; i += 4) { const v = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11 - 128) * 1.6 + 128; p[i] = p[i + 1] = p[i + 2] = v; }
+  return im;
+}
 const once = async (z, img, eanAddOnSymbol) => { const r = (await z.readBarcodes(img, { formats: ['UPCA', 'EAN13'], tryHarder: true, eanAddOnSymbol, maxNumberOfSymbols: 1 })).find(r => r.isValid !== false && r.text); return r ? decodeUPC(r.text) : null; };
-export async function readBarcode(canvas) {
-  const z = await reader(); for (const p of POSES) { const d = await once(z, pose(canvas, p), 'Require'); if (d) return d; }
-  return once(z, pose(canvas, POSES[0]), 'Read');
+// Takes the photo at full size, and a smaller copy that suits very sharp pictures
+export async function readBarcode(big, small = big) {
+  const z = await reader(), n = Math.max(FULL.length, SMALL.length);
+  for (let i = 0; i < n; i++) for (const [c, l] of [[small, SMALL], [big, FULL]]) { const d = l[i] && await once(z, pose(c, l[i]), 'Require'); if (d) return d; }
+  for (const p of [FULL[0], FULL[2], FULL[1]]) { const d = await once(z, pose(big, p), 'Read'); if (d) return d; }
+  return once(z, pose(small, SMALL[0]), 'Read');
 }
 // One quick look per camera frame. Gives up on the small digits after a few seconds on the same barcode.
 export function liveReader() {
   let n = 0, plain = 0;
-  return async canvas => { const z = await reader(), img = pose(canvas, POSES[n++ % POSES.length]), d = await once(z, img, 'Require'); if (d) return d; const p = await once(z, img, 'Read'); return p && ++plain > 9 ? p : null; };
+  return async canvas => { const z = await reader(), img = pose(canvas, LIVE[n++ % LIVE.length]), d = await once(z, img, 'Require'); if (d) return d; const p = await once(z, img, 'Read'); return p && ++plain > 9 ? p : null; };
 }
 // Cover lettering is hard to read, but the printed label on a graded comic is not, so that is tried first, zoomed in.
 const BANDS = [[.2, .55], [.18, .34], [0, .3], [.22, .31], [0, .14]];
