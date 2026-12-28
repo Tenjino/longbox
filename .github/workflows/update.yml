@@ -7,7 +7,22 @@ on:
 permissions: { contents: write, pages: write, id-token: write }
 concurrency: { group: pages, cancel-in-progress: false }
 jobs:
+  now: # a change to the app goes live at once, before any data is collected
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect the app
+        run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: deploy
+        uses: actions/deploy-pages@v4
   publish:
+    needs: now
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
     steps:
