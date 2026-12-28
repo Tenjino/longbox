@@ -9,7 +9,8 @@
 [hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+html{background:var(--hero)}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:400 16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;text-align:start}
 a{color:inherit}
@@ -26,13 +27,22 @@ section{margin-top:30px}.sh{display:flex;justify-content:space-between;align-ite
 
 /* hero */
 .hero{margin:0 -16px;padding:calc(18px + env(safe-area-inset-top)) 16px 20px;background:var(--hero);color:var(--heroink);background-image:radial-gradient(circle,var(--dot) 28%,transparent 30%);background-size:11px 11px;position:relative;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,var(--hero) 45%,transparent 100%)}
-.hero>*{position:relative}
 .hero .row{display:flex;justify-content:space-between;align-items:center;font-weight:600}
-.hero .big{font:400 clamp(38px,12vw,60px)/1 Bowlby,Impact,sans-serif;margin:22px 0 8px;display:block;overflow-wrap:anywhere}
+.hero .big{font:400 clamp(38px,12vw,60px)/1.08 Bowlby,Impact,sans-serif;margin:22px 0 8px;display:block;overflow-wrap:anywhere}
 .hero .sub{font-weight:500}
 .hero svg.spark{display:block;width:100%;height:48px;margin-top:12px}
 .brand{font:400 20px/1 Bowlby,Impact,sans-serif}
+
+/* wall of covers, printed in the header colour */
+.wall{position:absolute;inset:-60px -40px auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;transform:rotate(-9deg);pointer-events:none}
+.wall img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;border-radius:2px}
+.hero>.wall,.band>.wall{position:absolute;z-index:0}
+.hero::before,.band::before{z-index:1}
+.hero>*:not(.wall),.band>*:not(.wall){position:relative;z-index:2}
+.hero::before,.band::before{content:"";position:absolute;inset:0;background:linear-gradient(97deg,var(--hero) 22%,color-mix(in srgb,var(--hero) 84%,transparent) 55%,color-mix(in srgb,var(--hero) 38%,transparent))}
+.band{margin:0 -16px 16px;padding:calc(20px + env(safe-area-inset-top)) 16px 18px;background-color:var(--hero);color:var(--heroink);overflow:hidden;position:relative}
+.band .wall{inset:-90px -30px auto}
+.hero .icon,.band .icon{background:var(--hero);border-radius:50%}
 
 /* covers */
 .cv{position:relative;display:block;width:100%;aspect-ratio:2/3;background:var(--c,#444);overflow:hidden;border-radius:3px;box-shadow:0 1px 0 rgba(0,0,0,.35),0 5px 12px -5px rgba(0,0,0,.45);container-type:inline-size;color:#fff}

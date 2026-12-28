@@ -67,6 +67,19 @@ function spark() {
 }
 
 /* ---------- pages ---------- */
+// A wall of covers behind each header: your own comics first, then famous ones, then this week's
+let wallKey = '', wallList = [];
+function wall(shift = 0, n = 15) {
+  const key = S.items.length + '|' + S.fresh.issues.length + '|' + Object.keys(S.vaultImg).length;
+  if (key !== wallKey) {
+    const fame = ['181', '300', '15', '98', '27', '1'], grails = [...VAULT].sort((a, b) => (fame.indexOf(a.num) + 9) % 10 - (fame.indexOf(b.num) + 9) % 10);
+    const urls = [...S.items.slice(-12).reverse(), ...grails, ...S.fresh.issues].map(o => S.vaultImg[slug(o.series, o.year) + '-' + o.num] || o.img).filter(u => /^https:/.test(u || '')).map(u => u.replace('/scale_medium/', '/scale_small/'));
+    wallKey = key; wallList = [...new Set(urls)];
+  }
+  if (!wallList.length) return '';
+  return `<div class="wall" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<img src="${esc(wallList[(i + shift) % wallList.length])}" alt="" decoding="async" referrerpolicy="no-referrer">`).join('')}</div>`;
+}
+const band = (title, shift, extra = '') => `<div class="top band">${wall(shift, 10)}<h1>${title}</h1>${extra}</div>`;
 const stamp = d => d ? `Updated ${day(d)}` : '';
 function newsItem(n, lead) {
   return `<a class="news ${lead ? 'lead' : ''} ${safe(n.img) ? '' : 'nopic'}" href="${safe(n.link)}" target="_blank" rel="noopener"><span class="pic" style="display:block">${safe(n.img) ? `<img src="${safe(n.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span><span><h3>${esc(n.title)}</h3><p>${esc(n.source)}, ${day(n.date)}</p></span></a>`;
@@ -76,7 +89,7 @@ function home() {
   const list = S.news.filter(x => S.newsPub === 'all' || x.pub === S.newsPub || x.pub === 'both');
   const stories = list.filter(x => !x.review), top = stories.slice(0, 8).find(x => safe(x.img)), arts = [top, ...stories.filter(x => x !== top)].filter(Boolean).slice(0, 8), revs = list.filter(x => x.review).slice(0, 6);
   const rail = p => pub(p).length ? `<div class="pubhead ${p}"><b>${p}</b><span class="soft">${pub(p).length} new ${pub(p).length > 1 ? 'issues' : 'issue'}</span></div><div class="rail">${pub(p).map(i => tile(i, { sticker: false, label: `${esc(i.series)} #${esc(i.num)}${owned(i) ? '<small>You have it</small>' : ''}` })).join('')}</div>` : '';
-  return `<div class="hero"><div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
+  return `<div class="hero">${wall()}<div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${priced()} with a sale price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`
     : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>
   <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
@@ -103,7 +116,7 @@ function runGroups() {
   return [...g.values()].map(r => { const c = S.catalog.series.find(s => s.slug === r.k); const nums = new Set(r.items.map(i => String(i.num))); const max = Math.max(1, ...r.items.map(i => parseInt(i.num) || 1)); return { ...r, have: nums.size, total: c?.count || max, full: !!c, series: c?.name || r.series, syear: c?.year || r.year }; }).sort((a, b) => b.have - a.have || a.series.localeCompare(b.series));
 }
 function collection() {
-  const c = S.col, n = S.items.length, head = `<div class="top"><h1>Collection</h1><button class="icon" data-act="addmanual" aria-label="Add a comic">${I('plus')}</button></div>`;
+  const c = S.col, n = S.items.length, head = band('Collection', 3, `<button class="icon" data-act="addmanual" aria-label="Add a comic">${I('plus')}</button>`);
   if (!n) return head + `<div class="empty"><h3>Your box is empty</h3><p>Scan a comic, or look it up by name. You can also look around with sample comics first and delete them later.</p><div class="stackb"><button class="btn" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button><button class="btn alt" data-act="addmanual">Look it up</button><button class="btn alt" data-act="sample">Try sample comics</button></div></div>`;
   const f = activeFilters();
   return head + `<div class="seg" role="group" aria-label="View">${[['all', 'All comics'], ['runs', 'Series and missing']].map(([v, l]) => `<button data-act="colmode" data-v="${v}" aria-pressed="${c.mode === v}">${l}</button>`).join('')}</div>
@@ -117,7 +130,7 @@ const best = v => v.sales.reduce((a, b) => b.usd > a.usd ? b : a);
 function vault() {
   const list = VAULT.filter(v => S.vaultEra === 'All' || v.tags.includes(S.vaultEra)).sort((a, b) => best(b).usd - best(a).usd), [a, ...rest] = list, A = best(a);
   const line = b => `${esc(b.grade)}, ${esc(b.venue)}${b.date ? ', ' + day(b.date) : ''}`;
-  return `<div class="top"><h1>Grails</h1></div><p class="soft" style="margin-bottom:14px">The rarest and most valuable comics, ranked by the highest sale on record.</p>
+  return `${band('Grails', 7)}<p class="soft" style="margin-bottom:14px">The rarest and most valuable comics, ranked by the highest sale on record.</p>
   <div class="chips" style="margin:0 -16px 16px">${ERAS.map(e => `<button class="chip" data-act="era" data-v="${e}" aria-pressed="${S.vaultEra === e}">${e === 'Holy grail' ? 'Holy grails' : e}</button>`).join('')}</div>
   <button class="top1" data-act="open" data-ref="${ref(a)}">${cover(a)}<span><h3 style="font-size:20px">${esc(a.series)} #${a.num}</h3><span class="price num">${money(A.usd, 'USD')}</span><span class="small" style="font-weight:600">${line(A)}</span><p class="small" style="margin-top:8px">${esc(a.why)}</p></span></button>
   ${rest.map(v => { const b = best(v); return `<button class="grail" data-act="open" data-ref="${ref(v)}">${cover(v)}<span style="align-self:center"><h3>${esc(v.series)} #${v.num} <span class="soft" style="font-weight:400">${v.year}</span></h3><span class="price num">${money(b.usd, 'USD')}</span><span class="small soft">${line(b)}</span><p class="small" style="margin-top:4px">${esc(v.why)}</p></span></button>`; }).join('')}
@@ -126,7 +139,7 @@ function vault() {
 
 function settings() {
   const s = S.set, opt = (k, o) => `<select data-set="${k}" id="set-${k}" aria-label="${k}">${o.map(([v, l]) => `<option value="${v}" ${String(s[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `<div class="top"><h1>Settings</h1></div>
+  return `${band('Settings', 11)}
   <div class="set"><label for="set-cur"><b>Currency</b></label>${opt('cur', [['ILS', 'Shekel ₪'], ['USD', 'Dollar $'], ['EUR', 'Euro €'], ['GBP', 'Pound £']])}</div>
   <p class="soft small">1 dollar is ${SYM[s.cur === 'USD' ? 'ILS' : s.cur]}${S.fx.rates[s.cur === 'USD' ? 'ILS' : s.cur].toFixed(2)} (rate from ${day(S.fx.date)}).</p>
   <div class="set"><label for="set-method"><b>Value comes from</b></label>${opt('method', [['last', 'Latest sale'], ['avg', 'Average of last 3']])}</div>
@@ -267,7 +280,7 @@ function ask(title, text, yes, fn) { const m = sheet(() => `<p>${esc(text)}</p><
 
 /* ---------- scanner ---------- */
 let cam = { stream: null, on: false, msg: '' };
-const scan = () => `<div class="cam" id="cam" style="margin-top:0"><video id="vid" playsinline muted hidden></video><div class="idle" id="idle"><span style="width:56px;display:block">${I('scan')}</span><b style="font-size:20px">Point at the barcode or the cover</b><button class="btn" style="background:var(--hero);color:var(--heroink)" data-act="camon">Open camera</button></div><div class="msg" id="cmsg" role="status" hidden></div></div>
+const scan = () => `${band('Scan', 5)}<div class="cam" id="cam" style="margin-top:0"><video id="vid" playsinline muted hidden></video><div class="idle" id="idle"><span style="width:56px;display:block">${I('scan')}</span><b style="font-size:20px">Point at the barcode or the cover</b><button class="btn" style="background:var(--hero);color:var(--heroink)" data-act="camon">Open camera</button></div><div class="msg" id="cmsg" role="status" hidden></div></div>
   <div class="stackb"><button class="btn" data-act="shoot" id="shoot" hidden>${I('cam')}Take the picture</button><label class="btn alt">${I('pic')}Use a photo<input type="file" id="pfile" accept="image/*" hidden></label><button class="btn alt" data-act="addmanual">${I('find')}Look it up by name</button></div>
   <section><h2>For the best scan</h2><p class="soft" style="margin-top:4px">Newer comics have a barcode with 5 small digits beside it. Those digits give the exact issue, cover and printing. For older comics, fill the frame with the front cover.</p></section>`;
 const say = t => { const e = $('#cmsg'); if (e) { e.hidden = !t; e.textContent = t; } };
