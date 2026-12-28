@@ -91,6 +91,7 @@ textarea{min-height:110px;resize:vertical}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .search{position:relative;display:block}.search input{padding-left:44px}.search svg{position:absolute;left:12px;top:12px;width:24px;height:24px;color:var(--soft)}
 .empty{background:var(--panel);padding:22px 18px;border-radius:4px;margin-top:16px}.empty p{margin:6px 0 16px;color:var(--soft)}
+.empty .btn.alt{background:var(--bg)}
 .stackb{display:grid;gap:10px;margin-top:16px}
 
 /* runs */

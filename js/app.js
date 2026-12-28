@@ -193,6 +193,7 @@ function form(o, photo) {
     const it = { ...o, id: editing ? o.id : crypto.randomUUID(), series: val('series'), num, year: +val('year') || 0, pub: val('pub'), grade: val('grade'), variant: val('variant'), paid: Number.isFinite(paid) ? paid / S.fx.rates[S.set.cur] : null, chars: val('chars').split(',').map(x => x.trim()).filter(Boolean), notes: val('notes'), added: o.added || Date.now(), sales: o.sales || [] };
     if (!editing) { const g = grailFor(it); it.sales = (g?.sales || []).map(s => ({ ...s, builtin: 1 })); if (g) { it.img ||= g.img; it.key = 1; } }
     if (!editing && !it.ss) { const c = S.catalog.series.filter(s => nkey(s.name) === nkey(it.series) && (!it.year || it.year >= s.year && it.year <= (s.end || 2100))); if (c.length) { const s0 = c.sort((a, b) => b.year - a.year)[0]; it.ss = s0.slug; it.syear = s0.year; } }
+    if (!it.img) await fill([it]).catch(() => 0);
     try { await db.putItem(it); if (shot && shot !== photos.get(it.id)) { await db.putPhoto(it.id, shot); photos.set(it.id, shot); } } catch { return toast('Could not save. Your phone storage may be full.'); }
     const at = S.items.findIndex(i => i.id === it.id); at < 0 ? S.items.push(it) : S.items[at] = it;
     if (o.upc && !editing) { const k = kv.get('upc', {}); k[o.upc] = { series: it.series, pub: it.pub, ss: it.ss, syear: it.syear }; kv.set('upc', k); }
@@ -343,13 +344,26 @@ async function sample() {
   for (const [n, y] of [[298, 1988], [299, 1988], [301, 1988], [302, 1988], [304, 1988], [307, 1988], [312, 1989]]) L.push(mk('The Amazing Spider-Man', n, y, 'Marvel', 'Raw', on(asm)));
   for (const [n, y] of [[404, 1987], [405, 1987], [407, 1987], [428, 1988]]) L.push(mk('Batman', n, y, 'DC', 'Raw', on(batman)));
   for (const i of S.fresh.issues.filter(i => ['X-Men', 'Superman', 'Harley Quinn'].includes(i.series)).slice(0, 3)) L.push(mk(i.series, i.num, 2026, i.pub, 'Raw NM', { img: i.img, cid: i.id, variant: i.series === 'Superman' ? 'Cover B' : '', chars: i.chars }));
-  for (const [n, i] of L.entries()) { i.added += n; i.chars = guessChars(i); await db.putItem(i); } S.items.push(...L); track(); render(true); toast('Sample comics added');
+  for (const [n, i] of L.entries()) { i.added += n; i.chars = guessChars(i); await db.putItem(i); } S.items.push(...L); await fill(L).catch(() => 0); track(); render(true); toast('Sample comics added');
+}
+// Give comics typed by hand, or added before their series arrived, the right cover, title and year
+async function fill(list) {
+  let n = 0;
+  for (const i of list) {
+    if (i.img && i.cid) continue;
+    if (!i.ss) { const c = S.catalog.series.filter(s => nkey(s.name) === nkey(i.series) && (!i.year || i.year >= s.year && i.year <= (s.end || 2100))); if (c.length !== 1) continue; i.ss = c[0].slug; i.syear = c[0].year; }
+    if (!S.catalog.series.some(s => s.slug === i.ss)) continue;
+    const d = await seriesFile(i.ss), x = d?.issues.find(x => String(x[1]) === String(i.num)); if (!x) continue;
+    i.cid ||= x[0]; i.name ||= x[2]; i.year ||= +(x[3] || '').slice(0, 4); if (!i.img && x[4]) i.img = d.base + x[4]; await db.putItem(i); n++;
+  }
+  return n;
 }
 async function loadMine() { try { S.items = await db.allItems(); Object.entries(await db.allPhotos()).forEach(([k, v]) => photos.set(k, v)); } catch { toast('This browser is blocking storage, so comics will not be saved'); } }
 async function load() {
   load.at = Date.now();
   const tick = () => { if (!stack.length && document.activeElement?.id !== 'colq') render(true); };
   await Promise.all([rates().then(r => { S.fx = r; }), local('new.json', { issues: [] }).then(j => { S.fresh = { ...j, issues: j.issues.map(i => ({ ...i, cid: i.id, id: undefined, year: +(i.date || '').slice(0, 4) })) }; }), local('catalog.json', { series: [] }).then(j => { S.catalog = { ...j, series: j.series.filter(s => s.name && s.count) }; }), local('vault-covers.json', {}).then(j => { S.vaultImg = j; })].map(p => p.then(tick)));
+  if (await fill(S.items).catch(() => 0)) tick();
   S.news = await news(); S.ready = true; tick(); track();
 }
 document.documentElement.dataset.look = S.set.look;
