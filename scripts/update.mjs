@@ -9,7 +9,9 @@ const write = (f, j) => writeFile(f, JSON.stringify(j));
 const wait = ms => new Promise(r => setTimeout(r, ms)), now = new Date().toISOString();
 await mkdir('data/series', { recursive: true });
 
-const left = kind => PER - (used[kind] || 0);
+// Runs that start close together share one hourly allowance, so live search on the phone keeps working
+const book = await read('data/usage.json', []), recent = kind => book.filter(b => Date.now() - b.at < 62 * 6e4).reduce((t, b) => t + (b.used[kind] || 0), 0);
+const left = kind => PER - (used[kind] || 0) - recent(kind);
 async function cv(path, q) {
   const kind = path.split('/')[0]; if (left(kind) <= 0) throw Error('budget'); used[kind] = (used[kind] || 0) + 1; await wait(1050);
   const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': UA } });
@@ -144,5 +146,5 @@ async function grails() {
 await news();
 if (KEY) {
   try { await fresh(); } catch (e) { console.log('New issues skipped:', e.message); }
-  await catalog(); await grails(); await deep(await index()); await about(); console.log('Requests used:', JSON.stringify(used));
+  await catalog(); await grails(); await deep(await index()); await about(); await write('data/usage.json', [...book.filter(b => Date.now() - b.at < 62 * 6e4), { at: Date.now(), used }]); console.log('Requests used:', JSON.stringify(used));
 } else console.log('No COMICVINE_KEY yet, so only news was updated.');
