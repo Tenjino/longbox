@@ -34,6 +34,3 @@ export async function news() {
   const seen = new Set();
   return [...live, ...base.items].filter(n => /^https:/.test(n.link) && !seen.has(n.link) && seen.add(n.link)).sort((a, b) => b.date.localeCompare(a.date));
 }
-
-const seriesCache = new Map();
-export const seriesFile = slug => { if (!seriesCache.has(slug)) seriesCache.set(slug, local(`series/${slug}.json`, null)); return seriesCache.get(slug); };

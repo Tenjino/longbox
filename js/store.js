@@ -1,9 +1,9 @@
 // Everything the user owns lives here, on this device only (IndexedDB). Nothing is uploaded.
 let dbp;
 const open = () => dbp ??= new Promise((ok, no) => {
-  const r = indexedDB.open('longbox', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('items', { keyPath: 'id' }); r.result.createObjectStore('photos'); };
-  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  const r = indexedDB.open('longbox', 2);
+  r.onupgradeneeded = () => { const d = r.result, has = n => d.objectStoreNames.contains(n); if (!has('items')) d.createObjectStore('items', { keyPath: 'id' }); if (!has('photos')) d.createObjectStore('photos'); if (!has('cache')) d.createObjectStore('cache'); };
+  r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); dbp = null; }; ok(r.result); }; r.onerror = () => no(r.error);
 });
 const run = async (store, mode, fn) => {
   const db = await open();
@@ -15,6 +15,8 @@ export const delItem = async id => { await run('items', 'readwrite', o => o.dele
 export const getPhoto = id => run('photos', 'readonly', o => o.get(id));
 export const putPhoto = (id, data) => run('photos', 'readwrite', o => o.put(data, id));
 export const allPhotos = async () => { const k = await run('photos', 'readonly', o => o.getAllKeys()); const v = await run('photos', 'readonly', o => o.getAll()); return Object.fromEntries(k.map((x, i) => [x, v[i]])); };
+export const cacheGet = k => run('cache', 'readonly', o => o.get(k));
+export const cachePut = (k, v) => run('cache', 'readwrite', o => o.put(v, k));
 export const clearAll = async () => { await run('items', 'readwrite', o => o.clear()); await run('photos', 'readwrite', o => o.clear()); };
 export const kv = {
   get(k, d) { try { const v = localStorage.getItem('lb.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },

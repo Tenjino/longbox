@@ -1,8 +1,9 @@
 import { VAULT, TERMS, SERIES, CHAR_HINTS, slug } from './data.js';
 import * as db from './store.js';
 import { valueOf, decade, saleLinks, parseSales, gradeKey } from './value.js';
-import { rates, news, local, seriesFile } from './api.js';
-import { readBarcode, liveReader, readText, matchSeries, numberFrom } from './scan.js';
+import { rates, news, local } from './api.js';
+import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, fromCover, bySlug, connected, connect, disconnect, total as listed } from './find.js';
+import { readBarcode, liveReader, readText, numberFrom } from './scan.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -10,7 +11,7 @@ const safe = u => /^https:\/\//.test(u || '') ? esc(u) : '';
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 const S = {
-  tab: 'home', items: [], fx: { rates: { USD: 1, ILS: 3.3028, EUR: .87, GBP: .75 }, date: '2026-12-24' }, news: [], fresh: { issues: [] }, catalog: { series: [] }, vaultImg: {},
+  tab: 'home', items: [], fx: { rates: { USD: 1, ILS: 3.3028, EUR: .87, GBP: .75 }, date: '2026-12-24' }, news: [], fresh: { issues: [] }, catalog: { series: [] }, vaultImg: {}, grails: {},
   set: { cur: 'ILS', method: 'last', look: 'newsstand', cols: 3, ...kv.get('set', {}) },
   col: { mode: 'all', q: '', pub: '', dec: 0, chars: [], first: false, variant: false, key: false, graded: false, unpriced: false, sort: 'value' }, newsPub: 'all', vaultEra: 'All',
 };
@@ -103,7 +104,7 @@ function home() {
 const isFirst = i => i.first || String(i.num) === '1';
 function filtered() {
   const c = S.col, q = c.q.toLowerCase().trim();
-  const r = S.items.filter(i => (!q || `${i.series} ${i.num} ${i.name || ''} ${(i.chars || []).join(' ')} ${i.variant || ''}`.toLowerCase().includes(q)) && (!c.pub || cls(i.pub) === c.pub) && (!c.dec || decade(i.year) === c.dec) && c.chars.every(x => i.chars?.includes(x)) && (!c.first || isFirst(i)) && (!c.variant || i.variant) && (!c.key || grailFor(i) || i.key) && (!c.graded || gradeKey(i.grade) !== 'Raw') && (!c.unpriced || valueOf(i, S.set.method).usd == null));
+  const r = S.items.filter(i => (!q || `${i.series} ${i.num} ${i.name || ''} ${(i.chars || []).join(' ')} ${i.variant || ''}`.toLowerCase().includes(q)) && (!c.pub || (i.pub || 'Other') === c.pub) && (!c.dec || decade(i.year) === c.dec) && c.chars.every(x => i.chars?.includes(x)) && (!c.first || isFirst(i)) && (!c.variant || i.variant) && (!c.key || grailFor(i) || i.key) && (!c.graded || gradeKey(i.grade) !== 'Raw') && (!c.unpriced || valueOf(i, S.set.method).usd == null));
   const v = i => valueOf(i, S.set.method).usd ?? -1;
   return r.sort({ value: (a, b) => v(b) - v(a), added: (a, b) => b.added - a.added, title: (a, b) => a.series.localeCompare(b.series) || a.num - b.num, old: (a, b) => (a.year || 9999) - (b.year || 9999) }[c.sort]);
 }
@@ -148,6 +149,7 @@ function settings() {
   <div class="set"><label for="set-cols"><b>Covers per row</b></label>${opt('cols', [[2, '2'], [3, '3'], [4, '4']])}</div>
   <section><h2>Look</h2><div class="looks">${[['newsstand', 'Newsstand', '#ffd21f', '#fff'], ['midnight', 'Midnight', '#ffd21f', '#1a1426'], ['pop', 'Pop', '#e4232e', '#e9f7ff']].map(([v, l, h, b]) => `<button data-act="look" data-v="${v}" aria-pressed="${s.look === v}"><i style="--h:${h};--b:${b}"></i>${l}</button>`).join('')}</div></section>
   <section><h2>Backup</h2><p class="soft" style="margin-top:4px">Your collection is stored only on this phone. Save a backup now and then so you never lose it.</p><div class="stackb"><button class="btn" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept="application/json,.json" hidden></label></div></section>
+  <section><h2>Comic Vine</h2><div class="set"><span>Live lookup of every comic</span><b>${connected() ? 'On' : 'Off'}</b></div><button class="btn ${connected() ? 'alt' : ''} wide" style="margin-top:14px" data-act="connect">${connected() ? 'Manage' : 'Connect your key'}</button></section>
   <section><h2>Updates</h2><div class="set"><span>New issues</span><span class="soft">${day(S.fresh.updated) || 'Not yet'}</span></div><div class="set"><span>Series with full issue lists</span><span class="soft">${S.catalog.series.length || 'Not yet'}</span></div><button class="btn alt wide" style="margin-top:14px" data-act="refresh">Check for updates</button></section>
   <section>${S.items.some(i => i.sample) ? '<button class="btn alt wide" data-act="unsample">Remove sample comics</button>' : ''}<button class="btn danger wide" data-act="wipe" ${S.items.length ? '' : 'disabled'}>Delete my collection</button></section>
   <p class="soft small" style="margin-top:20px">Record sales from <a href="https://www.cgcgrading.com" target="_blank" rel="noopener">CGC</a> and the source shown on each sale. Issue data from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Values are guides, not appraisals.</p>`;
@@ -181,8 +183,26 @@ function openIssue(o) {
       : `<div class="stackb"><button class="btn" data-act="own" data-ref="${ref(it)}">${I('plus')}Add to my collection</button></div>`}
     <section><h2>Find recent sales</h2><div class="shops">${saleLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>${mine ? `<button class="btn wide" style="margin-top:10px" data-act="addsale" data-ref="${ref(it)}">Add a sale</button>` : ''}</section>
     ${sales.length ? `<section><h2>${mine ? 'Sales' : 'Sales on record'}</h2>${sales.map((s, n) => `<div class="sale ${mine && gradeKey(s.grade) !== gradeKey(it.grade) ? 'dim' : ''}"><span><b class="num">${money(s.usd)}</b> <span class="soft">${both(s.usd)}</span><br><span class="small">${esc(s.grade)}, ${safe(s.url) ? `<a href="${safe(s.url)}" target="_blank" rel="noopener">${esc(s.venue)}</a>` : esc(s.venue)}${s.date ? ', ' + day(s.date) : ''}</span></span>${mine ? `<button class="icon" data-act="delsale" data-ref="${ref([it.id, s])}" aria-label="Delete this sale">${I('bin')}</button>` : ''}</div>`).join('')}</section>` : ''}
-    ${mine ? `<section><h2>Your copy</h2><div class="set"><span>Condition</span><b>${esc(it.grade || 'Raw')}</b></div><div class="set"><span>Characters</span><b style="text-align:end">${esc((it.chars || []).join(', ')) || 'None'}</b></div>${it.notes ? `<p style="padding:12px 0">${esc(it.notes)}</p>` : ''}<div class="stackb"><button class="btn alt" data-act="edit" data-ref="${ref(it)}">Edit details or photo</button><button class="btn danger" data-act="remove" data-ref="${ref(it)}">Remove from collection</button></div></section>` : ''}`;
+    ${story(it)}
+    ${mine ? `<section><h2>Your copy</h2><div class="set"><span>Condition</span><b>${esc(it.grade || 'Raw')}</b></div><div class="set"><span>Characters</span><b style="text-align:end">${esc((it.chars || []).join(', ')) || 'None'}</b></div>${it.notes ? `<p style="padding:12px 0">${esc(it.notes)}</p>` : ''}<div class="stackb"><button class="btn alt" data-act="edit" data-ref="${ref(it)}">Edit details or photo</button><button class="btn danger" data-act="remove" data-ref="${ref(it)}">Remove from collection</button></div></section>` : ''}${it.ss || it.series ? `<button class="btn alt wide" style="margin-top:12px" data-act="toseries">See the whole series</button>` : ''}`;
   }, { full: true });
+  m.act = { toseries: async () => { await build(S.catalog.series); const s = bySlug(it.ss) || resolve(it.series, it.year); s ? openRun({ k: s.slug, series: s.name, pub: s.pub, total: s.count || 1, syear: s.year }) : toast('This series is not in the list yet'); }, connect: connectSheet };
+  (async () => {
+    if (it.by) return; const g = grailFor(it), key = g && slug(g.series, g.year) + '-' + g.num, d = (key && S.grails[key]) || (it.cid && await issueInfo(it.cid)); if (!d) return;
+    const live = S.items.find(i => i.id && i.id === it.id), to = live || it; to.about = d.about; to.by = d.by; to.arcs = d.arcs; to.name ||= d.name; to.cast = d.chars; if (live && !live.chars?.length) live.chars = d.chars.slice(0, 8);
+    if (live) await db.putItem(live).catch(() => {}); if (stack.includes(m)) m.draw();
+  })();
+}
+const story = o => { const cast = o.cast || (o.by ? o.chars : null) || [], by = o.by || []; return (o.about || by.length || cast.length ? `<section><h2>About this issue</h2>${o.about ? `<p style="margin-top:6px">${esc(o.about)}</p>` : ''}${o.arcs?.length ? `<p class="soft" style="margin-top:8px">Part of ${esc(o.arcs.join(', '))}</p>` : ''}${by.length ? `<div class="facts">${by.map(([n, r]) => `<div><b>${esc(n)}</b><span>${esc(cap(r))}</span></div>`).join('')}</div>` : ''}${cast.length ? `<h3 style="margin-top:14px">Characters</h3><div class="names">${cast.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}</section>` : o.cid && !connected() ? `<section><h2>About this issue</h2><p class="soft" style="margin:4px 0 10px">Connect your Comic Vine key to see the story, characters and creators.</p><button class="btn alt" data-act="connect">Connect</button></section>` : ''); };
+const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+const about = i => i ? `<div class="about">${i.about ? `<p>${esc(i.about)}</p>` : ''}${i.chars?.length ? `<h3>Main characters</h3><div class="names">${i.chars.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}${i.people?.length ? `<h3>Made by</h3><p>${esc(i.people.join(', '))}</p>` : ''}</div>` : '';
+const years = d => { const y = d.issues.map(i => +i[3].slice(0, 4)).filter(Boolean); if (!y.length) return d.year || ''; const a = Math.min(...y), b = Math.max(...y); return a === b ? a : `${a} to ${b}`; };
+
+// The user's own free key turns on live lookup of everything Comic Vine has. It never leaves the phone except to Comic Vine.
+function connectSheet() {
+  let msg = '', busy = false; const back = stack.at(-1);
+  const m = sheet(() => connected() ? `<p>Connected. Search covers every series on Comic Vine, and each comic shows its story, characters and creators.</p><button class="btn danger wide" style="margin-top:16px" data-act="off">Disconnect</button>` : `<p>This lets the app look up any comic on Comic Vine, more than 160,000 series. It is the same free key you added on GitHub.</p><ol class="steps"><li>Open <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">your Comic Vine key page</a> and copy the key.</li><li>Paste it here.</li></ol>${field('cvk', 'Comic Vine key', '<input id="cvk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">')}${msg ? `<p style="margin-top:10px;font-weight:600" role="alert">${esc(msg)}</p>` : ''}<button class="btn wide" style="margin-top:16px" data-act="on" ${busy ? 'disabled' : ''}>${busy ? 'Checking the key' : 'Connect'}</button><p class="soft small" style="margin-top:12px">The key is saved only on this phone and is left out of backups.</p>`, { title: 'Live lookup' });
+  m.act = { on: async () => { const v = $('#cvk', m.el).value; busy = true; msg = ''; m.draw(); try { await connect(v); pop(); back?.draw(); back?.live?.(); if (!stack.length) render(true); toast('Connected'); } catch (e) { busy = false; msg = e.message === 'shape' ? 'That does not look like a full key. It has 40 letters and digits.' : /key/i.test(e.message) || e.message === 'refused' ? 'Comic Vine did not accept that key. Copy it again and retry.' : 'Comic Vine is not answering. Try again in a minute.'; m.draw(); } }, off: () => { disconnect(); pop(); redraw(); toast('Disconnected'); } };
 }
 
 const GRADES = ['Raw', 'Raw NM', 'Raw VF', 'Raw FN', 'Raw VG', 'Raw G', ...[9.9, 9.8, 9.6, 9.4, 9.2, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.8, 1.5, 1, .5].map(g => 'CGC ' + g.toFixed(1))];
@@ -196,7 +216,7 @@ function form(o, photo) {
   const editing = !!S.items.find(i => i.id === o.id); let shot = photos.get(o.id) || (o.img ? null : photo) || null;
   const m = sheet(() => `<div class="detail"><div id="f-prev">${cover({ ...o, img: shot || o.img })}</div><div><label class="btn alt wide">${I('cam')}Your photo<input type="file" accept="image/*" id="f-photo" hidden></label><p class="soft small" style="margin-top:8px">Optional. Your own photo replaces the cover picture.</p></div></div>
    ${field('f-series', 'Series', inp('f-series', o.series, 'autocomplete="off"'))}<div class="two">${field('f-num', 'Issue number', inp('f-num', o.num))}${field('f-year', 'Year', inp('f-year', o.year || '', 'inputmode="numeric" maxlength="4"'))}</div>
-   <div class="two">${field('f-pub', 'Publisher', `<select id="f-pub">${['Marvel', 'DC', 'Image', 'Dark Horse', 'Other'].map(p => `<option ${p === (o.pub || 'Marvel') ? 'selected' : ''}>${p}</option>`).join('')}</select>`)}${field('f-grade', 'Condition', gradeSel('f-grade', o.grade))}</div>
+   <div class="two">${field('f-pub', 'Publisher', `<select id="f-pub">${[...new Set(['Marvel', 'DC', 'Image', 'Dark Horse', 'IDW', 'Boom!', 'Dynamite', 'Archie', 'Valiant', 'Other', o.pub].filter(Boolean))].map(p => `<option ${p === (o.pub || 'Marvel') ? 'selected' : ''}>${p}</option>`).join('')}</select>`)}${field('f-grade', 'Condition', gradeSel('f-grade', o.grade))}</div>
    <div class="two">${field('f-variant', 'Variant cover', inp('f-variant', o.variant, 'placeholder="Blank if standard"'))}${field('f-paid', `Price paid (${SYM[S.set.cur]})`, inp('f-paid', o.paid != null ? +(o.paid * S.fx.rates[S.set.cur]).toFixed(2) : '', 'inputmode="decimal"'))}</div>
    ${field('f-chars', 'Characters, split by commas', inp('f-chars', guessChars(o).join(', ')))}${field('f-notes', 'Notes', `<textarea id="f-notes" style="min-height:76px">${esc(o.notes || '')}</textarea>`)}
    <button class="btn wide" style="margin-top:18px" data-act="save">${editing ? 'Save changes' : 'Add to my collection'}</button>`, { full: true, title: editing ? 'Edit comic' : 'Add comic' });
@@ -207,7 +227,7 @@ function form(o, photo) {
     const num = val('num').replace(/^#/, ''), paid = parseFloat(val('paid').replace(/[^\d.]/g, ''));
     const it = { ...o, id: editing ? o.id : crypto.randomUUID(), series: val('series'), num, year: +val('year') || 0, pub: val('pub'), grade: val('grade'), variant: val('variant'), paid: Number.isFinite(paid) ? paid / S.fx.rates[S.set.cur] : null, chars: val('chars').split(',').map(x => x.trim()).filter(Boolean), notes: val('notes'), added: o.added || Date.now(), sales: o.sales || [] };
     if (!editing) { const g = grailFor(it); it.sales = (g?.sales || []).map(s => ({ ...s, builtin: 1 })); if (g) { it.img ||= g.img; it.key = 1; } }
-    if (!editing && !it.ss) { const c = S.catalog.series.filter(s => nkey(s.name) === nkey(it.series) && (!it.year || it.year >= s.year && it.year <= (s.end || 2100))); if (c.length) { const s0 = c.sort((a, b) => b.year - a.year)[0]; it.ss = s0.slug; it.syear = s0.year; } }
+    if (!it.ss) { await build(S.catalog.series).catch(() => {}); const s0 = resolve(it.series, it.year); if (s0) { it.ss = s0.slug; it.syear = s0.year; } }
     if (!it.img) await fill([it]).catch(() => 0);
     try { await db.putItem(it); if (shot && shot !== photos.get(it.id)) { await db.putPhoto(it.id, shot); photos.set(it.id, shot); } } catch { return toast('Could not save. Your phone storage may be full.'); }
     const at = S.items.findIndex(i => i.id === it.id); at < 0 ? S.items.push(it) : S.items[at] = it;
@@ -234,46 +254,61 @@ function saleForm(it) {
 }
 
 function openRun(r) {
-  let show = 'all', data = null, limit = 150;
+  let show = 'all', data = null, limit = 150, loading = true;
   const m = sheet(() => {
     const mine = S.items.filter(i => (i.ss || slug(i.series, i.syear || i.year || 0)) === r.k), by = new Map(mine.map(i => [String(i.num), i]));
     const base = data ? data.issues.map(([cid, num, name, date, img]) => ({ cid, num: String(num), name, year: +(date || '').slice(0, 4) || r.syear, img: img ? data.base + img : '', series: data.name, pub: r.pub, ss: r.k, syear: data.year }))
       : Array.from({ length: Math.min(r.total, 400) }, (_, i) => ({ num: String(i + 1), series: r.series, pub: r.pub, year: by.get(String(i + 1))?.year || 0, ss: r.k, syear: r.syear }));
     const seen = new Set(base.map(b => b.num)); const all = [...base, ...mine.filter(i => !seen.has(String(i.num)))];
     const list = all.filter(o => show === 'all' || (show === 'have') === by.has(o.num)), have = new Set(mine.map(i => String(i.num))).size;
-    return `<p class="num" style="font-size:18px"><b>${have}</b> owned, <b>${all.length - have}</b> missing</p><span class="bar ${cls(r.pub)}" style="display:block;margin:8px 0 14px"><i style="width:${have / all.length * 100}%"></i></span><div class="seg">${[['all', 'All'], ['miss', 'Missing'], ['have', 'Owned']].map(([v, l]) => `<button data-act="rshow" data-v="${v}" aria-pressed="${show === v}">${l}</button>`).join('')}</div>${data ? '' : `<p class="soft small" style="margin-top:12px">Covers for missing issues show once this series is in the daily update.</p>`}
-    <div class="grid" style="--cols:${S.set.cols};margin-top:16px">${list.slice(0, limit).map(o => { const i = by.get(o.num); return tile(i || o, { miss: !i, label: '#' + esc(o.num) }); }).join('')}</div>${list.length > limit ? `<button class="btn alt wide" style="margin-top:18px" data-act="rmore">Show more</button>` : ''}`;
+    return `${data ? `<p class="soft" style="margin-bottom:8px">${esc([r.pub, years(data), data.issues.length + ' issues'].filter(Boolean).join(', '))}</p>` : ''}<p class="num" style="font-size:18px"><b>${have}</b> owned, <b>${all.length - have}</b> missing</p><span class="bar ${cls(r.pub)}" style="display:block;margin:8px 0 14px"><i style="width:${have / all.length * 100}%"></i></span><div class="seg">${[['all', 'All'], ['miss', 'Missing'], ['have', 'Owned']].map(([v, l]) => `<button data-act="rshow" data-v="${v}" aria-pressed="${show === v}">${l}</button>`).join('')}</div>${data ? '' : `<p class="soft" style="margin-top:12px">${loading ? 'Loading the full list' : connected() ? 'The full list could not be loaded. Try again in a minute.' : 'Connect your Comic Vine key to load every issue and cover of this series.'}</p>${loading || connected() ? '' : '<button class="btn alt" style="margin-top:10px" data-act="connect">Connect</button>'}`}
+    <div class="grid" style="--cols:${S.set.cols};margin-top:16px">${list.slice(0, limit).map(o => { const i = by.get(o.num); return tile(i || o, { miss: !i, label: '#' + esc(o.num) }); }).join('')}</div>${list.length > limit ? `<button class="btn alt wide" style="margin-top:18px" data-act="rmore">Show more</button>` : ''}${data?.info ? `<section><h2>About this series</h2>${about(data.info)}</section>` : ''}`;
   }, { full: true, title: r.series });
-  m.act = { rshow: v => { show = v; limit = 150; m.draw(); }, rmore: () => { limit += 150; m.draw(); } };
-  seriesFile(r.k).then(d => { if (d) { data = d; m.draw(); } });
+  m.act = { rshow: v => { show = v; limit = 150; m.draw(); }, rmore: () => { limit += 150; m.draw(); }, connect: connectSheet };
+  const get = () => build(S.catalog.series).then(() => seriesFile(r.k)).then(d => { loading = false; data = d; if (stack.includes(m)) m.draw(); if (d && !d.info) seriesInfo(d).then(i => i && stack.includes(m) && m.draw()); });
+  get();
 }
 
-// Look up any comic: known series first, or type it in by hand
+// Look up any comic: the built-in list as you type, then all of Comic Vine, or type it in by hand
 function lookup(pre = {}, photo) {
-  const list = () => { const c = S.catalog.series.map(s => ({ ...s, full: 1 })); for (const s of SERIES) if (!c.some(x => x.slug === slug(s.name, s.year))) c.push({ ...s, slug: slug(s.name, s.year) }); return c; };
-  let q = pre.q || '', hits = pre.hits || null;
+  let q = pre.q || '', hits = pre.hits || null, ready = listed() > 0, live = '', timer = 0;
+  const num = () => parse(q).num || pre.num || '';
+  const row = s => `<button class="srow" data-act="pickseries" data-ref="${ref(s)}">${cover({ series: s.name, num: num() || '1', pub: s.pub, year: s.year, img: s.img || '' })}<span><b>${esc(s.name)}</b><br><span class="soft small">${esc([s.pub, s.year ? 'from ' + s.year : '', s.count ? s.count + (s.count > 1 ? ' issues' : ' issue') : ''].filter(Boolean).join(', '))}</span></span></button>`;
   const res = () => {
-    const w = q.toLowerCase().replace(/#?\b\d+$/, '').trim(), out = hits && !w ? hits : w ? list().filter(s => w.split(/\s+/).every(x => s.name.toLowerCase().includes(x))) : list().slice(0, 0);
-    return `${out.slice(0, 40).map(s => `<button class="srow" data-act="pickseries" data-ref="${ref(s)}">${cover({ series: s.name, num: pre.num || '1', pub: s.pub, year: s.year, img: s.img || '' })}<span><b>${esc(s.name)}</b><br><span class="soft small">${esc(s.pub)}, from ${s.year}${s.count ? `, ${s.count} issues` : ''}</span></span></button>`).join('')}<button class="btn ${out.length ? 'alt' : ''} wide" style="margin-top:16px" data-act="byhand">${q ? `Add "${esc(q)}" by hand` : 'Add by hand'}</button>`;
+    if (!ready) return '<p class="soft" style="padding:14px 0">Loading the series list</p>';
+    const out = q.trim() ? search(q) : hits || [];
+    const foot = live === 'on' ? '<p class="soft" style="padding:14px 0" role="status">Searching all of Comic Vine</p>' : live === 'none' ? '<p class="soft" style="padding:14px 0">Comic Vine has nothing more with that name.</p>' : live === 'bad' ? '<p class="soft" style="padding:14px 0">Comic Vine is not answering. Try again in a minute.</p>' : '';
+    return `${!q.trim() && !hits ? `<p class="soft" style="padding:14px 0">Type a series name. You can add an issue number and a year, like <b>Batman 404</b> or <b>X-Men 1991 1</b>.</p>` : ''}${out.map(row).join('')}${foot}${q.trim() && !connected() ? `<div class="empty"><h3>${out.length ? 'Not the one you need?' : 'Not in the built-in list'}</h3><p>Connect your Comic Vine key to search every series there is.</p><button class="btn" data-act="connect">Connect</button></div>` : ''}<button class="btn alt wide" style="margin-top:16px" data-act="byhand">${q.trim() ? `Add "${esc(q.trim())}" by hand` : 'Add by hand'}</button>`;
   };
-  const m = sheet(() => `${pre.note ? `<p style="margin-bottom:12px;font-weight:600">${esc(pre.note)}</p>` : ''}<label class="search">${I('find')}<input id="lq" type="search" placeholder="Batman, X-Men, Spider-Man..." aria-label="Series name" value="${esc(q)}" autocomplete="off"></label><div id="lres" style="margin-top:8px">${res()}</div>`, { full: true, title: 'Which comic is it?' });
-  m.el.addEventListener('input', e => { if (e.target.id === 'lq') { q = e.target.value; $('#lres', m.el).innerHTML = res(); } });
-  const typed = () => (/#?\b(\d+)$/.exec(q) || [])[1];
+  const show = () => { const e = $('#lres', m.el); if (e) e.innerHTML = res(); };
+  const m = sheet(() => `${pre.note ? `<p style="margin-bottom:12px;font-weight:600">${esc(pre.note)}</p>` : ''}<label class="search">${I('find')}<input id="lq" type="search" enterkeyhint="search" placeholder="Batman 404, X-Men 1991..." aria-label="Series name" value="${esc(q)}" autocomplete="off"></label><div id="lres" style="margin-top:8px">${res()}</div>`, { full: true, title: 'Which comic is it?' });
+  const goLive = async () => { const me = q; if (!connected() || parse(me).name.length < 3) return; live = 'on'; show(); try { const got = await searchLive(me); if (me !== q) return; live = got.length ? '' : search(me).length ? '' : 'none'; } catch { if (me !== q) return; live = 'bad'; } show(); };
+  m.el.addEventListener('input', e => { if (e.target.id === 'lq') { q = e.target.value; live = ''; show(); clearTimeout(timer); timer = setTimeout(goLive, 700); } });
+  m.live = goLive; m.onclose = () => clearTimeout(timer);
+  build(S.catalog.series).then(() => { ready = true; if (pre.cover) hits = fromCover(pre.cover); if (stack.includes(m)) show(); });
   m.act = {
-    byhand: () => form({ series: q.replace(/\s*#?\b\d+$/, ''), num: typed() || pre.num || '', pub: pre.pub, upc: pre.upc, variant: pre.variant || '' }, photo),
-    pickseries: async (_, s) => { const d = await seriesFile(s.slug), num = typed() || pre.num, o = { series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, variant: pre.variant || '', chars: s.chars }; if (!d) return form({ ...o, num: num || '' }, photo); const mk = x => ({ ...o, cid: x[0], num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4), img: x[4] ? d.base + x[4] : '' }); const hit = num && d.issues.find(x => String(x[1]) === String(num)); hit ? form(mk(hit), photo) : issuePick(s, d, mk, photo); },
+    connect: connectSheet,
+    byhand: () => form({ series: parse(q).name || q, num: num(), year: parse(q).year || 0, pub: pre.pub, upc: pre.upc, variant: pre.variant || '' }, photo),
+    pickseries: async (_, s) => {
+      const o = { series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, variant: pre.variant || '', chars: s.chars || [] };
+      toast('Opening ' + s.name); const d = await seriesFile(s.slug); if (!stack.includes(m)) return; $('#toast').innerHTML = '';
+      if (!d) { if (!connected()) { toast('Connect your Comic Vine key to see every issue of this series'); return connectSheet(); } toast('Comic Vine is not answering, so fill in the details by hand'); return form({ ...o, num: num() }, photo); }
+      const mk = x => ({ ...o, cid: x[0], num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4) || s.year, img: x[4] ? d.base + x[4] : '' }), hit = num() && d.issues.filter(x => String(x[1]) === String(num()));
+      hit?.length === 1 ? form(mk(hit[0]), photo) : issuePick(s, d, mk, photo, hit?.length ? num() : '');
+    },
   };
 }
-function issuePick(s, d, mk, photo) {
-  let q = '', limit = 90; const body = () => { const l = d.issues.filter(x => !q || String(x[1]).startsWith(q)); return `<div class="grid" style="--cols:3">${l.slice(0, limit).map(x => { const o = mk(x); return `<button data-act="pickissue" data-ref="${ref(o)}">${cover(o)}<span class="lbl">#${esc(o.num)}<small>${o.year || ''}</small></span></button>`; }).join('')}</div>${l.length > limit ? '<button class="btn alt wide" style="margin-top:16px" data-act="pmore">Show more</button>' : ''}`; };
-  const m = sheet(() => `<label class="search">${I('find')}<input id="iq" inputmode="numeric" placeholder="Issue number" aria-label="Issue number"></label><div id="ires" style="margin-top:14px">${body()}</div>`, { full: true, title: s.name });
+function issuePick(s, d, mk, photo, start = '') {
+  let q = start, limit = 90; const body = () => { const l = d.issues.filter(x => !q || String(x[1]).startsWith(q)); return `${l.length ? `<div class="grid" style="--cols:3">${l.slice(0, limit).map(x => { const o = mk(x); return `<button data-act="pickissue" data-ref="${ref(o)}">${cover(o)}<span class="lbl">#${esc(o.num)}<small>${o.year || ''}</small></span></button>`; }).join('')}</div>` : '<p class="soft">No issue with that number in this series.</p>'}${l.length > limit ? '<button class="btn alt wide" style="margin-top:16px" data-act="pmore">Show more</button>' : ''}`; };
+  const m = sheet(() => `<p class="soft" style="margin-bottom:10px">${esc([s.pub, years(d), d.issues.length + (d.issues.length > 1 ? ' issues' : ' issue')].filter(Boolean).join(', '))}</p><label class="search">${I('find')}<input id="iq" inputmode="decimal" placeholder="Issue number" aria-label="Issue number" value="${esc(q)}"></label><div id="ires" style="margin-top:14px">${body()}</div>${d.info ? `<section><h2>About this series</h2>${about(d.info)}</section>` : ''}`, { full: true, title: s.name });
   const d2 = () => $('#ires', m.el).innerHTML = body(); m.el.addEventListener('input', e => { if (e.target.id === 'iq') { q = e.target.value.trim(); d2(); } });
   m.act = { pickissue: (_, o) => form(o, photo), pmore: () => { limit += 90; d2(); } };
+  if (!d.info) seriesInfo(d).then(i => i && stack.includes(m) && m.draw());
 }
 function filterSheet() {
   const c = S.col, cnt = f => { const m = new Map(); S.items.forEach(i => [].concat(f(i)).filter(Boolean).forEach(x => m.set(x, (m.get(x) || 0) + 1))); return [...m]; };
   const chip = (a, v, l, on) => `<button class="chip" data-act="${a}" data-v="${esc(v)}" aria-pressed="${!!on}">${l}</button>`;
-  const m = sheet(() => `<section style="margin-top:4px"><h3>Publisher</h3><div class="chips wrap">${['Marvel', 'DC', 'Other'].map(p => chip('pubf', p, p, c.pub === p)).join('')}</div></section><section><h3>Years</h3><div class="chips wrap">${cnt(i => decade(i.year)).sort((a, b) => a[0] - b[0]).map(([d, n]) => chip('decf', d, `${d < 2000 ? String(d).slice(2) : d}s <span class="num">${n}</span>`, c.dec === d)).join('') || '<span class="soft">Add years to your comics to use this</span>'}</div></section>
+  const m = sheet(() => `<section style="margin-top:4px"><h3>Publisher</h3><div class="chips wrap">${cnt(i => i.pub || 'Other').sort((a, b) => b[1] - a[1]).map(([p, n]) => chip('pubf', p, `${esc(p)} <span class="num">${n}</span>`, c.pub === p)).join('')}</div></section><section><h3>Years</h3><div class="chips wrap">${cnt(i => decade(i.year)).sort((a, b) => a[0] - b[0]).map(([d, n]) => chip('decf', d, `${d < 2000 ? String(d).slice(2) : d}s <span class="num">${n}</span>`, c.dec === d)).join('') || '<span class="soft">Add years to your comics to use this</span>'}</div></section>
   <section><h3>Characters</h3><div class="chips wrap">${cnt(i => i.chars || []).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, n]) => chip('charf', k, `${esc(k)} <span class="num">${n}</span>`, c.chars.includes(k))).join('') || '<span class="soft">No characters yet</span>'}</div></section>
   <section><h3>Type</h3><div class="chips wrap">${[['first', 'First issues'], ['variant', 'Variants'], ['key', 'Key issues'], ['graded', 'Graded'], ['unpriced', 'No price yet']].map(([k, l]) => chip('tog', k, l, c[k])).join('')}</div></section>
   <section><h3>Sort by</h3><div class="chips wrap">${[['value', 'Highest value'], ['added', 'Newest added'], ['title', 'Title'], ['old', 'Oldest comic']].map(([k, l]) => chip('sortf', k, l, c.sort === k)).join('')}</div></section><div class="two" style="margin-top:26px"><button class="btn alt" data-act="clearf">Clear all</button><button class="btn" data-act="close">Show ${filtered().length}</button></div>`, { title: 'Filters' });
@@ -296,15 +331,15 @@ function grab(v, max = 1400) { const c = document.createElement('canvas'), w = v
 async function loop() { const look = liveReader(); while (cam.on) { const v = $('#vid'); if (!v) return camOff(); if (stack.length) cam.free = Date.now(); else if (v.videoWidth) { try { const c = grab(v), b = await look(c); if (stack.length) continue; if (b && cam.on && (b.upc + b.num !== cam.last || Date.now() - cam.free > 5000)) { cam.last = b.upc + b.num; navigator.vibrate?.(60); found(b, null); } } catch { say('Take a picture of the cover'); return; } } await new Promise(r => setTimeout(r, 120)); } }
 function found(b, photo) {
   const k = kv.get('upc', {})[b.upc], variant = b.cover > 1 ? `Cover ${b.cover}` : '', pr = b.printing > 1 ? `Printing ${b.printing}` : '', v = [variant, pr].filter(Boolean).join(', ');
-  if (k && b.num) return S.catalog.series.some(s => s.slug === k.ss) ? seriesFile(k.ss).then(d => { const x = d?.issues.find(x => String(x[1]) === b.num); form({ ...k, num: b.num, variant: v, upc: b.upc, ...(x ? { cid: x[0], name: x[2], year: +(x[3] || '').slice(0, 4), img: d.base + x[4] } : {}) }, photo); }) : form({ ...k, num: b.num, variant: v, upc: b.upc }, photo);
+  if (k && b.num) return k.ss ? build(S.catalog.series).then(() => seriesFile(k.ss)).then(d => { const x = d?.issues.find(x => String(x[1]) === b.num); form({ ...k, num: b.num, variant: v, upc: b.upc, ...(x ? { cid: x[0], name: x[2], year: +(x[3] || '').slice(0, 4), img: d.base + x[4] } : {}) }, photo); }) : form({ ...k, num: b.num, variant: v, upc: b.upc }, photo);
   lookup({ num: b.num, pub: b.pub, upc: b.upc, variant: v, note: `Barcode read${b.num ? `: issue #${b.num}` : ''}${v ? ` (${v.toLowerCase()})` : ''}. Pick the series once and Longbox remembers it for next time.` }, photo);
 }
 async function still(c) {
   const photo = (() => { const k = Math.min(1, 900 / Math.max(c.width, c.height)), d = document.createElement('canvas'); d.width = c.width * k; d.height = c.height * k; d.getContext('2d').drawImage(c, 0, 0, d.width, d.height); return d.toDataURL('image/jpeg', .82); })();
   say('Reading the picture'); try { const b = await readBarcode(c); if (b) { say(''); return found(b, photo); } } catch { /* go on to the cover text */ }
   let text = ''; try { text = await Promise.race([readText(c, m => m.status === 'recognizing text' && say(`Reading the cover, ${Math.round(m.progress * 100)}%`)), new Promise((_, n) => setTimeout(n, 45000))]); } catch { /* offline or blocked */ }
-  say(''); const all = [...S.catalog.series, ...SERIES.filter(s => !S.catalog.series.some(x => x.slug === slug(s.name, s.year))).map(s => ({ ...s, slug: slug(s.name, s.year) }))], hits = text ? matchSeries(text, all) : [];
-  lookup({ hits, num: numberFrom(text), note: hits.length ? 'These look closest to your cover. Pick the right one.' : 'The title on this cover could not be read. Type the first few letters instead.' }, photo);
+  say(''); await build(S.catalog.series).catch(() => {}); const hits = text ? fromCover(text) : [];
+  lookup({ hits: hits.length ? hits : null, num: numberFrom(text), note: hits.length ? 'These look closest to your cover. Pick the right one, or type the name.' : 'The title on this cover could not be read. Type the first few letters instead.' }, photo);
 }
 
 /* ---------- actions ---------- */
@@ -315,7 +350,7 @@ const A = {
   remove: (_, o) => ask('Remove this comic?', `${o.series} #${o.num} and its sales will be deleted from this phone.`, 'Remove', async () => { await db.delItem(o.id); photos.delete(o.id); S.items = S.items.filter(i => i.id !== o.id); track(); closeAll(); render(true); toast('Comic removed'); }),
   tog: v => { S.col[v] = !S.col[v]; redraw(); }, pubf: v => { S.col.pub = S.col.pub === v ? '' : v; redraw(); }, decf: v => { S.col.dec = S.col.dec === +v ? 0 : +v; redraw(); }, charf: v => { const c = S.col.chars; S.col.chars = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; redraw(); }, sortf: v => { S.col.sort = v; redraw(); },
   clearf: () => { Object.assign(S.col, { q: '', pub: '', dec: 0, chars: [], first: false, variant: false, key: false, graded: false, unpriced: false }); redraw(); },
-  look: v => { setPref('look', v); }, camon: camOn, shoot: () => { const v = $('#vid'); if (v?.videoWidth) still(grab(v, 1800)); },
+  look: v => { setPref('look', v); }, connect: () => connectSheet(), camon: camOn, shoot: () => { const v = $('#vid'); if (v?.videoWidth) still(grab(v, 1800)); },
   sample, unsample: async () => { for (const i of S.items.filter(i => i.sample)) await db.delItem(i.id); S.items = S.items.filter(i => !i.sample); kv.set('hist', []); track(); render(true); toast('Sample comics removed'); },
   wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. Save a backup first if you may want them back.`, 'Delete all', async () => { await db.clearAll(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
   refresh: async () => { toast('Checking for updates'); const f = kv.get('news', null); if (f) { f.at = 0; kv.set('news', f); } await load(true); toast('Up to date'); },
@@ -366,8 +401,7 @@ async function fill(list) {
   let n = 0;
   for (const i of list) {
     if (i.img && i.cid) continue;
-    if (!i.ss) { const c = S.catalog.series.filter(s => nkey(s.name) === nkey(i.series) && (!i.year || i.year >= s.year && i.year <= (s.end || 2100))); if (c.length !== 1) continue; i.ss = c[0].slug; i.syear = c[0].year; }
-    if (!S.catalog.series.some(s => s.slug === i.ss)) continue;
+    await build(S.catalog.series); if (!i.ss) { const s0 = resolve(i.series, i.year); if (!s0) continue; i.ss = s0.slug; i.syear = s0.year; }
     const d = await seriesFile(i.ss), x = d?.issues.find(x => String(x[1]) === String(i.num)); if (!x) continue;
     i.cid ||= x[0]; i.name ||= x[2]; i.year ||= +(x[3] || '').slice(0, 4); if (!i.img && x[4]) i.img = d.base + x[4]; await db.putItem(i); n++;
   }
@@ -377,7 +411,7 @@ async function loadMine() { try { S.items = await db.allItems(); Object.entries(
 async function load() {
   load.at = Date.now();
   const tick = () => { if (!stack.length && document.activeElement?.id !== 'colq') render(true); };
-  await Promise.all([rates().then(r => { S.fx = r; }), local('new.json', { issues: [] }).then(j => { S.fresh = { ...j, issues: j.issues.map(i => ({ ...i, cid: i.id, id: undefined, year: +(i.date || '').slice(0, 4) })) }; }), local('catalog.json', { series: [] }).then(j => { S.catalog = { ...j, series: j.series.filter(s => s.name && s.count) }; }), local('vault-covers.json', {}).then(j => { S.vaultImg = j; })].map(p => p.then(tick)));
+  await Promise.all([rates().then(r => { S.fx = r; }), local('new.json', { issues: [] }).then(j => { S.fresh = { ...j, issues: j.issues.map(i => ({ ...i, cid: i.id, id: undefined, year: +(i.date || '').slice(0, 4) })) }; }), local('catalog.json', { series: [] }).then(j => { S.catalog = { ...j, series: j.series.filter(s => s.name && s.count) }; rebuild(); }), local('grails.json', {}).then(j => { S.grails = j; }), local('vault-covers.json', {}).then(j => { S.vaultImg = j; })].map(p => p.then(tick)));
   if (await fill(S.items).catch(() => 0)) tick();
   S.news = await news(); S.ready = true; tick(); track();
 }

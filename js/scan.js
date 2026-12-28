@@ -35,10 +35,5 @@ export async function readText(canvas, onStep) {
   if (!ocr) ocr = (async () => { await script('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js'); return Tesseract.createWorker('eng', 1, { logger: m => onStep?.(m) }); })().catch(e => { ocr = null; throw e; });
   const w = await ocr; const { data } = await w.recognize(canvas); return data.text || '';
 }
-const norm = t => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-const near = (a, b) => { if (a === b) return 1; if (Math.abs(a.length - b.length) > 2 || a.length < 4) return 0; const p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let q = p[0]; p[0] = i; for (let j = 1; j <= b.length; j++) { const t = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, q + (a[i - 1] !== b[j - 1])); q = t; } } return p[b.length] <= (b.length > 6 ? 2 : 1) ? .8 : 0; };
-export function matchSeries(text, list) {
-  const words = norm(text).split(' ').filter(w => w.length > 1); if (!words.length) return [];
-  return list.map(s => { const n = norm(s.name).split(' ').filter(w => !['the', 'of', 'and', 'on', 'in'].includes(w)); const hit = n.reduce((t, w) => t + Math.max(0, ...words.map(x => near(x, w))), 0); return { s, score: hit / n.length + hit * .05 }; }).filter(x => x.score >= .5).sort((a, b) => b.score - a.score).slice(0, 8).map(x => x.s);
-}
+export const near = (a, b) => { if (a === b) return 1; if (Math.abs(a.length - b.length) > 2 || a.length < 4) return 0; const p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let q = p[0]; p[0] = i; for (let j = 1; j <= b.length; j++) { const t = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, q + (a[i - 1] !== b[j - 1])); q = t; } } return p[b.length] <= (b.length > 6 ? 2 : 1) ? .8 : 0; };
 export const numberFrom = text => (/(?:#|no\.?\s?)\s?(\d{1,3})\b/i.exec(text) || [])[1] || '';
