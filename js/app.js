@@ -107,7 +107,7 @@ function filtered() {
   const c = S.col, q = c.q.toLowerCase().trim();
   const r = S.items.filter(i => (!q || `${i.series} ${i.num} ${i.name || ''} ${(i.chars || []).join(' ')} ${i.variant || ''}`.toLowerCase().includes(q)) && (!c.pub || (i.pub || 'Other') === c.pub) && (!c.dec || decade(i.year) === c.dec) && c.chars.every(x => i.chars?.includes(x)) && (!c.first || isFirst(i)) && (!c.variant || i.variant) && (!c.key || grailFor(i) || i.key) && (!c.graded || gradeKey(i.grade) !== 'Raw') && (!c.unpriced || valueOf(i, S.set.method).usd == null));
   const v = i => valueOf(i, S.set.method).usd ?? -1;
-  return r.sort({ rare: (a, b) => RARE.indexOf(b.rarity) - RARE.indexOf(a.rarity) || v(b) - v(a), value: (a, b) => v(b) - v(a), added: (a, b) => b.added - a.added, title: (a, b) => a.series.localeCompare(b.series) || a.num - b.num, old: (a, b) => (a.year || 9999) - (b.year || 9999) }[c.sort]);
+  return r.sort({ value: (a, b) => v(b) - v(a), added: (a, b) => b.added - a.added, title: (a, b) => a.series.localeCompare(b.series) || a.num - b.num, old: (a, b) => (a.year || 9999) - (b.year || 9999) }[c.sort]);
 }
 const activeFilters = () => { const c = S.col; return [c.pub, c.dec, c.first, c.variant, c.key, c.graded, c.unpriced].filter(Boolean).length + c.chars.length; };
 function gridHTML() {
