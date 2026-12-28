@@ -102,7 +102,7 @@ Batman|2011|DC|Batman
 Batman|2016|DC|Batman
 Absolute Batman|2024|DC|Batman
 Batman: The Dark Knight|1986|DC|Batman
-Batman: Legends of the Dark Knight|1989|DC|Batman
+Legends of the Dark Knight|1989|DC|Batman
 Batman Adventures|1992|DC|Batman,Harley Quinn
 All-Star Comics|1940|DC|Wonder Woman
 Sensation Comics|1942|DC|Wonder Woman
