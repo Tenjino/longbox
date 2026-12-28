@@ -3,7 +3,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { VAULT, SERIES, slug } from '../js/data.js';
 const KEY = process.env.COMICVINE_KEY || '', UA = 'Longbox personal collection app';
-const PER = +(process.env.REQUESTS || 150), used = {}; // Comic Vine allows 200 an hour for each kind of request; the rest is left for the phone
+const PER = +(process.env.REQUESTS || 110), used = {}; // Comic Vine allows 200 an hour for each kind of request; the rest is left for the phone
 const read = async (f, d) => { try { return JSON.parse(await readFile(f, 'utf8')); } catch { return d; } };
 const write = (f, j) => writeFile(f, JSON.stringify(j));
 const wait = ms => new Promise(r => setTimeout(r, ms)), now = new Date().toISOString();
@@ -13,7 +13,7 @@ await mkdir('data/series', { recursive: true });
 const book = await read('data/usage.json', []), recent = kind => book.filter(b => Date.now() - b.at < 62 * 6e4).reduce((t, b) => t + (b.used[kind] || 0), 0);
 const left = kind => PER - (used[kind] || 0) - recent(kind);
 async function cv(path, q) {
-  const kind = path.split('/')[0]; if (left(kind) <= 0) throw Error('budget'); used[kind] = (used[kind] || 0) + 1; await wait(1050);
+  const kind = path.split('/')[0]; if (left(kind) <= 0) throw Error('budget'); used[kind] = (used[kind] || 0) + 1; await wait(1800);
   const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(40000) });
   if (!r.ok) throw Error(`Comic Vine answered ${r.status}`); const j = await r.json(); if (j.status_code !== 1) throw Error('Comic Vine: ' + j.error); return j;
 }
