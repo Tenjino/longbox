@@ -132,6 +132,7 @@ async function deep({ rows, pubs }) {
         await write(`data/series/${slugv}.json`, { name: r[1], year: r[2], vol: r[0], base: BASE, info: old.info, issues });
         const h = have.get(r[0]); have.set(r[0], { slug: slugv, name: r[1], year: r[2], end: ends.length ? Math.max(...ends) : undefined, pub: pubs[r[4]], chars: h?.chars || [], vol: r[0], count: issues.length, img: r[5] ? BASE + 'scale_small/' + r[5] : '', info: h?.info, at: now }); n++; }
       }, 1);
+      await write('data/catalog.json', { updated: now, series: [...cat.series.filter(s => !s.vol), ...have.values()] }); // keep what is done if the run is cut off
     }
   } catch (e) { console.log('Issue lists paused:', e.message); }
   const core = cat.series.filter(s => !s.vol); await write('data/catalog.json', { updated: now, series: [...core, ...have.values()] }); console.log('Issue lists added:', n, 'still to do:', want.length);
