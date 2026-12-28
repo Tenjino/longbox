@@ -79,8 +79,8 @@ function home() {
   return `<div class="hero"><div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${priced()} with a sale price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`
     : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>
-  <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : '<p class="soft">New issues appear here after the first daily update.</p>'}</section>
-  <section><div class="sh"><h2>Comic news</h2></div><div class="seg" role="group" aria-label="News from">${[['all', 'Everything'], ['Marvel', 'Marvel'], ['DC', 'DC']].map(([v, l]) => `<button data-act="newspub" data-v="${v}" aria-pressed="${S.newsPub === v}">${l}</button>`).join('')}</div><div style="margin-top:16px">${arts.map((a, i) => newsItem(a, i === 0)).join('') || '<p class="soft">No stories right now. Open the app again when you are online.</p>'}</div></section>
+  <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
+  <section><div class="sh"><h2>Comic news</h2></div><div class="seg" role="group" aria-label="News from">${[['all', 'Everything'], ['Marvel', 'Marvel'], ['DC', 'DC']].map(([v, l]) => `<button data-act="newspub" data-v="${v}" aria-pressed="${S.newsPub === v}">${l}</button>`).join('')}</div><div style="margin-top:16px">${arts.map((a, i) => newsItem(a, i === 0)).join('') || `<p class="soft">${S.ready ? 'No stories right now. Open the app again when you are online.' : 'Loading stories'}</p>`}</div></section>
   ${revs.length ? `<section><div class="sh"><h2>What critics say</h2></div>${revs.map(r => newsItem(r)).join('')}</section>` : ''}
   <p class="soft small" style="margin-top:24px">Issue data and covers from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. ${stamp(S.fresh.updated)}</p>`;
 }
@@ -350,7 +350,7 @@ async function load() {
   load.at = Date.now();
   const tick = () => { if (!stack.length && document.activeElement?.id !== 'colq') render(true); };
   await Promise.all([rates().then(r => { S.fx = r; }), local('new.json', { issues: [] }).then(j => { S.fresh = { ...j, issues: j.issues.map(i => ({ ...i, cid: i.id, id: undefined, year: +(i.date || '').slice(0, 4) })) }; }), local('catalog.json', { series: [] }).then(j => { S.catalog = { ...j, series: j.series.filter(s => s.name && s.count) }; }), local('vault-covers.json', {}).then(j => { S.vaultImg = j; })].map(p => p.then(tick)));
-  S.news = await news(); tick(); track();
+  S.news = await news(); S.ready = true; tick(); track();
 }
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); render(); await load();
