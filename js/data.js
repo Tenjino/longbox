@@ -84,7 +84,7 @@ Captain America|1968|Marvel|Captain America
 Captain America Comics|1941|Marvel|Captain America
 Marvel Comics|1939|Marvel|Human Torch
 Journey into Mystery|1952|Marvel|Thor
-The Mighty Thor|1966|Marvel|Thor
+Thor|1966|Marvel|Thor
 Daredevil|1964|Marvel|Daredevil
 The Punisher|1987|Marvel|Punisher
 Ghost Rider|1990|Marvel|Ghost Rider

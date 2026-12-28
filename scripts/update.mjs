@@ -50,10 +50,10 @@ async function catalog() {
   const want = [...extra, ...SERIES].map(s => ({ ...s, slug: slug(s.name, s.year) })).sort((a, b) => (by.get(a.slug)?.at || '').localeCompare(by.get(b.slug)?.at || ''));
   const save = async () => { await write('data/catalog.json', { updated: now, series: [...by.values()] }); await write('data/vault-covers.json', covers); };
   for (const s of want) {
-    const have = by.get(s.slug); if (have && Date.now() - new Date(have.at) < 6 * 864e5) continue;
+    const have = by.get(s.slug); if (have && Date.now() - new Date(have.at) < (have.skip ? 1 : 6) * 864e5) continue;
     try {
       let vol = have?.vol;
-      if (!vol) { const found = []; for (const n of new Set([s.name, s.name.replace(/^The /, '')])) { const j = await cv('volumes', { filter: 'name:' + n, limit: 100, field_list: 'id,name,start_year,publisher,count_of_issues' }); found.push(...j.results); if (found.some(v => norm(v.name) === norm(s.name) && Math.abs(v.start_year - s.year) <= 1)) break; }
+      if (!vol) { const found = []; for (const n of new Set([s.name, s.name.replace(/^The /, '')])) { const ok = () => found.some(v => norm(v.name) === norm(s.name) && Math.abs(v.start_year - s.year) <= 1 && PUB(v.publisher?.name) === PUB(s.pub)); for (let p = 0; p < 1500 && !ok(); p += 100) { const j = await cv('volumes', { filter: 'name:' + n, limit: 100, offset: p, field_list: 'id,name,start_year,publisher,count_of_issues' }); found.push(...j.results); if (p + 100 >= j.number_of_total_results) break; } if (ok()) break; }
         const c = found.filter(v => norm(v.name) === norm(s.name) && Math.abs(v.start_year - s.year) <= 1 && PUB(v.publisher?.name) === PUB(s.pub)).sort((a, b) => Math.abs(a.start_year - s.year) - Math.abs(b.start_year - s.year) || b.count_of_issues - a.count_of_issues); if (!c.length) { console.log('No match for', s.name, s.year); by.set(s.slug, { ...(have || {}), slug: s.slug, skip: 1, at: now }); continue; } vol = c[0].id; }
       const rows = []; for (let o = 0; ; o += 100) { const j = await cv('issues', { filter: 'volume:' + vol, sort: 'cover_date:asc', limit: 100, offset: o, field_list: 'id,issue_number,name,cover_date,image' }); rows.push(...j.results); if (!j.results.length || rows.length >= j.number_of_total_results) break; }
       const base = 'https://comicvine.gamespot.com/a/uploads/', issues = rows.map(i => [i.id, String(i.issue_number), i.name || '', i.cover_date || '', pic(i.image).replace(base, '')]).map(r => { if (/^https?:/.test(r[4])) r[4] = ''; return r; }).sort((a, b) => parseFloat(a[1]) - parseFloat(b[1]) || a[3].localeCompare(b[3]));
@@ -61,7 +61,7 @@ async function catalog() {
       by.set(s.slug, { slug: s.slug, name: s.name, year: s.year, end: +(rows.at(-1).cover_date || '').slice(0, 4) || undefined, pub: s.pub, chars: s.chars, vol, count: issues.length, img: issues[0][4] ? base + issues[0][4] : '', at: now });
       for (const v of VAULT.filter(v => norm(v.series) === norm(s.name))) { const h = issues.find(i => i[1] === v.num && Math.abs(+i[3].slice(0, 4) - v.year) <= 1); if (h?.[4]) covers[slug(v.series, v.year) + '-' + v.num] = base + h[4]; }
       console.log('Series:', s.name, s.year, issues.length); await save();
-    } catch (e) { if (e.message === 'budget') { console.log('Request budget used. The next run continues.'); break; } console.log('Skipped', s.name, e.message); if (/ 4\d\d|Key/.test(e.message)) break; }
+    } catch (e) { if (e.message === 'budget') { console.log('Request budget used. The next run continues.'); break; } console.log('Skipped', s.name, e.message); if (/ 4\d\d|Key|limit/i.test(e.message)) break; }
   }
   await save();
 }
