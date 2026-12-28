@@ -158,3 +158,5 @@ textarea{min-height:110px;resize:vertical}
 .about h3{margin-top:16px}.about p{margin-top:6px}.steps{margin:14px 0 0;padding-inline-start:22px}.steps li{margin-bottom:6px}
 
 .rar{color:var(--ink);font-weight:700}
+.sticker.rough{background:var(--ink);color:var(--bg)}
+.abt{font-size:.36em;letter-spacing:0}

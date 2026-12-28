@@ -1,23 +1,30 @@
 // Turning sale records into a value.
 export const gradeKey = g => { const m = /(\d{1,2}(?:\.\d)?)/.exec(g || ''); return /raw/i.test(g || 'Raw') || !m ? 'Raw' : String(+m[1]); };
 const byDate = (a, b) => (b.date || '').localeCompare(a.date || '');
-export function valueOf(item, method = 'last') {
-  const sales = [...(item.sales || [])].sort(byDate);
-  const same = sales.filter(s => gradeKey(s.grade) === gradeKey(item.grade));
-  if (!same.length) return { usd: null, near: sales[0] || null, used: [] };
-  const used = method === 'avg' ? same.slice(0, 3) : same.slice(0, 1);
-  return { usd: used.reduce((t, s) => t + s.usd, 0) / used.length, sale: same[0], used };
+// What an ordinary modern comic usually sells for, in dollars. Old, key and first issues vary too much to guess.
+const SLAB = [[9.8, 60], [9.6, 38], [9.4, 28], [9.2, 25], [0, 18]], RAW = { NM: 4, VF: 3, FN: 2, VG: 1, G: 1 };
+export function guess(i) {
+  if (!(i.year >= 1992) || i.key || i.book || String(i.num) === '1') return null;
+  const g = gradeKey(i.grade); if (g !== 'Raw') return SLAB.find(x => +g >= x[0])[1];
+  return RAW[/Raw (\w+)/.exec(i.grade || '')?.[1]] || 3;
 }
+// In order: what the user set or looked up, then sales of the same grade, then a rough guess
+export function valueOf(item, known = false) {
+  if (item.worth?.usd > 0) return { usd: item.worth.usd, kind: 'set', ...item.worth };
+  const same = [...(item.sales || [])].sort(byDate).filter(s => gradeKey(s.grade) === gradeKey(item.grade)).slice(0, 3);
+  if (same.length) return { usd: same.reduce((t, s) => t + s.usd, 0) / same.length, kind: 'sales', n: same.length, src: same[0].venue, date: same[0].date };
+  const g = known ? null : guess(item); return { usd: g, kind: g ? 'guess' : '' };
+}
+export const median = l => { const a = [...l].sort((x, y) => x - y), n = a.length; return n ? n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2 : 0; };
 export const decade = y => y ? Math.floor(y / 10) * 10 : 0;
 
-export function saleLinks(o) {
-  const g = o.grade && !/raw/i.test(o.grade) ? ' ' + o.grade : '';
-  const base = `${o.series.replace(/^The /, '')} ${o.num}`.trim(), q = encodeURIComponent(base + g), b = encodeURIComponent(base);
+export function worthLinks(o) {
+  const g = o.grade && !/raw/i.test(o.grade) ? ' ' + o.grade : '', name = `${o.series.replace(/^The /, '')} ${o.num}`.trim(), yr = o.syear || o.year || '', e = encodeURIComponent;
   return [
-    ['eBay sold', `https://www.ebay.com/sch/i.html?_nkw=${q}&_sacat=63&LH_Sold=1&LH_Complete=1&_sop=13`],
-    ['PriceCharting', `https://www.pricecharting.com/search-products?type=prices&q=${b}`],
-    ['Heritage Auctions', `https://comics.ha.com/c/search/results.zx?term=${b}&si=2&dept=1938&archive_state=5327&sold_status=1526&mode=archive`],
-    ['MyComicShop', `https://www.mycomicshop.com/search?q=${b}`],
+    ['PriceCharting', `https://www.pricecharting.com/search-products?type=prices&q=${e(`${name} ${o.year || ''}`.trim())}`],
+    ['eBay sold', `https://www.ebay.com/sch/i.html?_nkw=${e(name + g)}&_sacat=63&LH_Sold=1&LH_Complete=1&_sop=13`],
+    ['Google', `https://www.google.com/search?q=${e(`${name} ${yr} comic${g} value`)}`],
+    ['MyComicShop', `https://www.mycomicshop.com/search?q=${e(name)}`],
   ];
 }
 

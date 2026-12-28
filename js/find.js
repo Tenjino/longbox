@@ -53,7 +53,7 @@ export function search(q, max = 60) {
     let b = 0; for (const [sq, ws, plus] of tries) { if (!sq) continue; let v = s.q === sq ? 100 : s.q.startsWith(sq) ? 66 : ws.every(w => s.w.some(x => x.startsWith(w))) ? 52 : sq.length > 3 && s.q.includes(sq) ? 40 : 0; if (v) b = Math.max(b, v + plus); }
     if (!b) continue;
     if (p.year) b += s.year === p.year ? 45 : s.year < p.year && (s.end || s.year + (s.count || 1) / 11) >= p.year ? 22 : -15;
-    if (p.num && s.count && +p.num > s.count * 1.3 + 5) b -= 14;
+    if (p.num && s.count && +p.num > s.count * 1.3 + 5) b -= 60;
     out.push([b + Math.log2((s.count || 1) + 1) * 5 + (s.core ? 12 : 0), s]);
   }
   if (!out.length) { const ws = words(p.name).filter(w => w.length > 2); if (ws.length) for (const s of all) { let h = 0; for (const w of ws) h += Math.max(0, ...s.w.map(x => near(w, x))); if (h >= ws.length * .75) out.push([h * 20 + Math.log2((s.count || 1) + 1) * 3, s]); } }
@@ -69,10 +69,12 @@ export async function searchLive(q) {
 export function fromCover(textOnCover) {
   const seen = [...new Set(words(textOnCover).filter(w => w.length > 1))].slice(0, 80), memo = new Map(), skip = new Set(['the', 'of', 'and', 'in', 'on', 'a', 'to']); if (!seen.length) return [];
   const hit = w => { if (!memo.has(w)) memo.set(w, Math.max(0, ...seen.map(x => near(x, w)))); return memo.get(w); };
-  const out = []; for (const s of all) { const ws = s.w.filter(w => !skip.has(w)); if (!ws.length || ws.length === 1 && ws[0].length < 4) continue; const h = ws.reduce((t, w) => t + hit(w), 0), v = h / ws.length + h * .12; if (h / ws.length >= .6) out.push([v + Math.log2((s.count || 1) + 1) * .025 + (s.core ? .05 : 0), s]); }
+  const out = []; for (const s of all) { const ws = s.w.filter(w => !skip.has(w)); if (!ws.length || ws.length === 1 && ws[0].length < 4) continue; if (ws.length === 1 && (ws[0].length < 6 || hit(ws[0]) < 1)) continue; // one short word matches by accident too often
+    const h = ws.reduce((t, w) => t + hit(w), 0), v = h / ws.length + h * .12; if (h / ws.length >= .6) out.push([v + Math.log2((s.count || 1) + 1) * .025 + (s.core ? .05 : 0), s]); }
   return out.sort((a, b) => b[0] - a[0]).slice(0, 14).map(x => x[1]);
 }
 export const bySlug = k => all.find(s => s.slug === k);
+export const sameName = name => { const q = squash(name).replace(/^the(?=.{3})/, ''); return all.filter(s => s.q === q).sort((a, b) => b.year - a.year); };
 export function resolve(name, year) { const q = squash(name).replace(/^the(?=.{3})/, ''), c = all.filter(s => s.q === q && (!year || s.year <= year && (s.end || s.year + (s.count || 1) / 6 + 2) >= year)); return c.sort((a, b) => year ? b.year - a.year || (b.count || 0) - (a.count || 0) : (b.count || 0) - (a.count || 0))[0]; }
 
 /* ---- issues and stories ---- */

@@ -144,7 +144,10 @@ async function grails() {
   await write('data/grails.json', g); console.log('Grail details:', Object.keys(g).length);
 }
 await news();
-if (KEY) {
+// One full fetch an hour at most, however often this runs, so the phone always has requests left
+const lately = book.some(b => Date.now() - b.at < 50 * 6e4);
+if (KEY && lately) console.log('Comic Vine was read less than an hour ago, so only news was updated.');
+else if (KEY) {
   try { await fresh(); } catch (e) { console.log('New issues skipped:', e.message); }
   await catalog(); await grails(); await deep(await index()); await about(); await write('data/usage.json', [...book.filter(b => Date.now() - b.at < 62 * 6e4), { at: Date.now(), used }]); console.log('Requests used:', JSON.stringify(used));
 } else console.log('No COMICVINE_KEY yet, so only news was updated.');
