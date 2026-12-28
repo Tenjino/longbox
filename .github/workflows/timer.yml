@@ -2,7 +2,7 @@ name: Timer
 # Starts an update a few times a day. Kept in its own small file so the schedule is registered separately.
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '11 */3 * * *'
   workflow_dispatch:
 permissions: { actions: write }
 jobs:
