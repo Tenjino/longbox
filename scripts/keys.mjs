@@ -9,22 +9,26 @@ async function cv(path, q) {
     await wait(5000 * (n + 1));
   } throw Error('no answer from ' + path);
 }
+// Comic Vine sometimes names a fan magazine or a foreign reprint. These well-known first appearances are set by hand.
+const SURE = [['The Amazing Spider-Man', '129', 1974, 'Punisher'], ['The Amazing Spider-Man', '300', 1988, 'Venom'], ['The Amazing Spider-Man', '361', 1992, 'Carnage'], ['The New Mutants', '98', 1991, 'Deadpool'], ['The New Mutants', '87', 1990, 'Cable'], ['The Incredible Hulk', '181', 1974, 'Wolverine'], ['The Batman Adventures', '12', 1993, 'Harley Quinn'], ['Iron Man', '55', 1973, 'Thanos'], ['The Savage She-Hulk', '1', 1980, 'She-Hulk'], ['The X-Men', '130', 1980, 'Dazzler'], ['Flash Comics', '86', 1947, 'Black Canary'], ['Marvel Comics', '1', 1939, 'Namor'], ['Ultimate Fallout', '4', 2011, 'Miles Morales'], ['Edge of Spider-Verse', '2', 2014, 'Spider-Gwen'], ['Marvel Spotlight', '5', 1972, 'Ghost Rider'], ['Showcase', '66', 1967, "B'wana Beast"], ['Showcase', '75', 1968, 'Hawk']];
+const FAKE = /comic reader|comics journal|foom|previews|handbook|who's who|amazing heroes|marvel age|wizard|motion picture funnies|catalog|sketchbook/i, sure = new Set(SURE.map(x => x[3]));
 const found = [];
-for (const [path, pages, least] of [['characters', 60, 40], ['teams', 14, 60], ['objects', 4, 120]]) {
+for (const [path, pages, least] of [['characters', 185, 40], ['teams', 60, 100]]) {
   let kept = 0; for (let p = 0; p < pages; p++) {
-    const j = await cv(path, { sort: 'count_of_issue_appearances:desc', limit: 100, offset: p * 100, field_list: 'id,name,count_of_issue_appearances,first_appeared_in_issue,publisher' }).catch(e => (console.log(e.message), null)); if (!j) break;
+    const j = await cv(path, { sort: 'id:asc', limit: 100, offset: p * 100, field_list: 'id,name,count_of_issue_appearances,count_of_isssue_appearances,first_appeared_in_issue,publisher' }).catch(e => (console.log(e.message), null)); if (!j) break;
     if (!p) console.log(path, j.number_of_total_results, JSON.stringify(j.results.slice(0, 3)));
-    for (const c of j.results) if (c.first_appeared_in_issue?.id && (c.count_of_issue_appearances || 0) >= least) { found.push([c.first_appeared_in_issue.id, c.name, c.count_of_issue_appearances, path]); kept++; }
-    if ((j.results.at(-1)?.count_of_issue_appearances || 0) < least && p > 3) break; await wait(1500);
+    for (const c of j.results) { const n = c.count_of_issue_appearances || c.count_of_isssue_appearances || 0; if (c.first_appeared_in_issue?.id && n >= least && !sure.has(c.name)) { found.push([c.first_appeared_in_issue.id, c.name, n, path]); kept++; } }
+    if (p % 30 === 29) console.log(path, p + 1, 'pages, last id', j.results.at(-1)?.id, 'kept', kept); if (j.results.length < 100) break; await wait(1500);
   } console.log(path, 'kept', kept);
 }
 const by = new Map(); for (const [id, name, n] of found.sort((a, b) => b[2] - a[2])) by.set(id, [...(by.get(id) || []), [name, n]]);
 const ids = [...by.keys()], rows = [];
 for (let i = 0; i < ids.length; i += 100) {
   const j = await cv('issues', { filter: 'id:' + ids.slice(i, i + 100).join('|'), limit: 100, field_list: 'id,issue_number,cover_date,volume' }).catch(() => null);
-  for (const x of j?.results || []) if (x.volume) rows.push([x.id, x.volume.name, String(x.issue_number || ''), +(x.cover_date || '').slice(0, 4) || 0, by.get(x.id).slice(0, 4).map(c => c[0]), by.get(x.id)[0][1]]);
+  for (const x of j?.results || []) if (x.volume && !FAKE.test(x.volume.name)) rows.push([x.id, x.volume.name, String(x.issue_number || ''), +(x.cover_date || '').slice(0, 4) || 0, by.get(x.id).slice(0, 4).map(c => c[0]), by.get(x.id)[0][1]]);
   await wait(1500);
 }
+for (const [name, num, year, who] of SURE) { const old = rows.find(x => x[1] === name && x[2] === num && Math.abs(x[3] - year) < 2); if (old) old[4].unshift(who); else rows.push([0, name, num, year, [who], 9999]); }
 rows.sort((a, b) => b[5] - a[5]); console.log(rows.length, 'key issues'); for (const r of rows.slice(0, 40)) console.log(JSON.stringify(r));
 for (const t of ['Guy Gardner', 'Hawk', 'Punisher', 'Venom', 'Toxin', "B'wana Beast"]) console.log(t, JSON.stringify(rows.filter(r => r[4].includes(t))));
-if (rows.length > 500) await writeFile('data/keys.json', JSON.stringify({ updated: new Date().toISOString(), rows })); else process.exit(1);
+if (rows.length > 300) await writeFile('data/keys.json', JSON.stringify({ updated: new Date().toISOString(), rows })); else process.exit(1);
