@@ -425,7 +425,12 @@ const A = {
     try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] }); const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); } catch (e) { if (e?.name !== 'AbortError') toast('Backup was not saved'); } },
 };
 async function restore(f) {
-  let j; try { j = JSON.parse(await f.text()); if (j.app !== 'longbox' || !Array.isArray(j.items)) throw 0; } catch { return toast('That is not a Longbox backup'); }
+  let j; try { j = JSON.parse(await f.text()); if (j.app !== 'longbox' || !Array.isArray(j.prices || j.items)) throw 0; } catch { return toast('That is not a Longbox backup'); }
+  // A price file only changes the worth of comics that are still here. A worth the user set since then stays.
+  if (j.prices) {
+    let n = 0; for (const p of j.prices) { const i = S.items.find(x => x.id === p?.id); if (!i || !(p.worth?.usd > 0) || (i.worth?.usd > 0 && i.worth.usd !== p.was)) continue; i.worth = p.worth; await db.putItem(i); n++; }
+    track(); render(true); return toast(n ? `${n} prices updated` : 'These prices are already in');
+  }
   for (const i of j.items) if (i?.id && i.series) { const old = j.merge && S.items.find(x => x.id === i.id); await db.putItem({ ...i, sales: Array.isArray(i.sales) ? i.sales : [], ...(old ? { ...old, worth: old.worth || i.worth, key: i.key, notes: i.notes.startsWith(old.notes || '') ? i.notes : old.notes } : {}) }); } for (const [k, v] of Object.entries(j.photos || {})) if (/^data:image/.test(v)) await db.putPhoto(k, v);
   if (j.hist?.length && !kv.get('hist', []).length) kv.set('hist', j.hist); kv.set('upc', { ...j.upc, ...kv.get('upc', {}) }); await loadMine(); render(true); toast(`${j.items.length} comics restored`);
 }
@@ -485,7 +490,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); render(); await load();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v14';
+const VERSION = 'longbox-v15';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
   try { const v = /longbox-v\d+/.exec(await (await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })).text())?.[0]; $('#update').hidden = !v || v === VERSION; } catch { /* offline */ }
