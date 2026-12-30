@@ -13,11 +13,11 @@ async function cv(path, q) {
 const SURE = [['The Amazing Spider-Man', '129', 1974, 'Punisher'], ['The Amazing Spider-Man', '300', 1988, 'Venom'], ['The Amazing Spider-Man', '361', 1992, 'Carnage'], ['The New Mutants', '98', 1991, 'Deadpool'], ['The New Mutants', '87', 1990, 'Cable'], ['The Incredible Hulk', '181', 1974, 'Wolverine'], ['The Batman Adventures', '12', 1993, 'Harley Quinn'], ['Iron Man', '55', 1973, 'Thanos'], ['The Savage She-Hulk', '1', 1980, 'She-Hulk'], ['The X-Men', '130', 1980, 'Dazzler'], ['Flash Comics', '86', 1947, 'Black Canary'], ['Marvel Comics', '1', 1939, 'Namor'], ['Ultimate Fallout', '4', 2011, 'Miles Morales'], ['Edge of Spider-Verse', '2', 2014, 'Spider-Gwen'], ['Marvel Spotlight', '5', 1972, 'Ghost Rider'], ['Showcase', '66', 1967, "B'wana Beast"], ['Showcase', '75', 1968, 'Hawk']];
 const FAKE = /comic reader|comics journal|foom|previews|handbook|who's who|amazing heroes|marvel age|wizard|motion picture funnies|catalog|sketchbook/i, sure = new Set(SURE.map(x => x[3]));
 const found = [];
-for (const [path, pages, least] of [['characters', 185, 40], ['teams', 60, 100]]) {
+for (const [path, pages, least] of [['characters', 185, 150]]) {
   let kept = 0; for (let p = 0; p < pages; p++) {
     const j = await cv(path, { sort: 'id:asc', limit: 100, offset: p * 100, field_list: 'id,name,count_of_issue_appearances,count_of_isssue_appearances,first_appeared_in_issue,publisher' }).catch(e => (console.log(e.message), null)); if (!j) break;
     if (!p) console.log(path, j.number_of_total_results, JSON.stringify(j.results.slice(0, 3)));
-    for (const c of j.results) { const n = c.count_of_issue_appearances || c.count_of_isssue_appearances || 0; if (c.first_appeared_in_issue?.id && n >= least && !sure.has(c.name)) { found.push([c.first_appeared_in_issue.id, c.name, n, path]); kept++; } }
+    for (const c of j.results) { const n = c.count_of_issue_appearances || c.count_of_isssue_appearances || 0; if (c.first_appeared_in_issue?.id && n >= least && !sure.has(c.name)) { found.push([c.first_appeared_in_issue.id, c.name.replace(/ \(.*\)$/, ''), n, path]); kept++; } }
     if (p % 30 === 29) console.log(path, p + 1, 'pages, last id', j.results.at(-1)?.id, 'kept', kept); if (j.results.length < 100) break; await wait(1500);
   } console.log(path, 'kept', kept);
 }
