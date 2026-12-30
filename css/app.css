@@ -164,3 +164,26 @@ textarea{min-height:110px;resize:vertical}
 .rar{color:var(--ink);font-weight:700}
 .sticker.rough{background:var(--ink);color:var(--bg)}
 .abt{font-size:.36em;letter-spacing:0}
+
+/* Top 10: a comic panel with action rays, ink lines and bursts */
+.podium{--ink2:#16130f;display:grid;grid-template-columns:1fr 1.16fr 1fr;gap:0;align-items:end;margin:18px 0 0;padding:20px 10px 0;border:4px solid var(--ink2);outline:2px solid #fff;outline-offset:0;overflow:hidden;position:relative;background:radial-gradient(circle,rgba(0,0,0,.2) 24%,transparent 27%) 0 0/8px 8px,repeating-conic-gradient(from -4deg at 50% 62%,#e4232e 0 8deg,#ff5a3c 8deg 16deg)}
+.podium button{display:block;text-align:center;min-width:0;position:relative;--m:#c9e4f5}
+.podium .p1{order:2;--m:#ffd21f;z-index:2;margin:0 -3px}.podium .p2{order:1}.podium .p3{order:3;--m:#ff9d4d}
+.podium .hold{display:block;width:84%;margin:0 auto -4px;transform-origin:bottom}
+.p2 .hold{transform:rotate(-4deg)}.p3 .hold{transform:rotate(4deg)}
+.podium .cv{text-align:left;border:3px solid #fff;outline:3px solid var(--ink2);border-radius:0;box-shadow:5px 5px 0 3px rgba(0,0,0,.45)}
+.step{display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;background:var(--m);color:var(--ink2);border:3px solid var(--ink2);border-bottom:0;padding:25px 5px 9px;min-height:98px}
+.p1 .step{min-height:122px;padding-top:31px}.p3 .step{min-height:86px}
+.burst{width:62px;height:62px;overflow:visible}.burst polygon{fill:#fff;stroke:#16130f;stroke-width:5;stroke-linejoin:round}
+.burst text{font:400 42px Bowlby,Impact,sans-serif;text-anchor:middle;fill:#e4232e;stroke:#16130f;stroke-width:5;paint-order:stroke;stroke-linejoin:round}
+.step .burst{position:absolute;top:-38px;left:50%;margin-left:-31px}.p1 .burst{width:80px;height:80px;top:-50px;margin-left:-40px}.p1 .burst polygon{fill:#19b5f1}.p1 .burst text{fill:#fff}
+.step strong{font:400 17px/1 Bowlby,Impact,sans-serif;background:#fff;border:2.5px solid var(--ink2);padding:5px 7px 6px;box-shadow:3px 3px 0 var(--ink2);transform:rotate(-3deg);white-space:nowrap}.p1 .step strong{font-size:23px}.p3 .step strong{transform:rotate(3deg)}
+.step>span{font-weight:700;font-size:13px;line-height:1.15;margin-top:3px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.p1 .step>span{font-size:15px}
+.topsum{margin:16px 0 8px;background:#fff3b0;color:#16130f;border:3px solid #16130f;outline:2px solid #fff;padding:10px 12px;font-weight:600;line-height:1.35}
+.toplist{list-style:none;margin:0;padding:0}
+.toplist button{display:grid;grid-template-columns:46px 52px minmax(0,1fr) auto;gap:11px;align-items:center;width:100%;padding:11px 4px 11px 0;border-bottom:1px solid var(--line)}
+.burst.sm{width:46px;height:46px}.burst.sm polygon{fill:#ffd21f}.burst.sm text{fill:#16130f;stroke:none;font-size:38px}
+.toplist .cv{border:2px solid #fff;outline:2px solid #16130f;border-radius:0}
+.toplist b{display:block;line-height:1.25}.toplist small{color:var(--soft);font-size:14px}
+.toplist strong{font:400 16px/1 Bowlby,Impact,sans-serif;background:#fff;color:#16130f;border:2.5px solid #16130f;padding:5px 7px 6px;box-shadow:3px 3px 0 #ffd21f}
+:root:not([data-look=midnight]) .toplist strong{box-shadow:3px 3px 0 #16130f}

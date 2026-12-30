@@ -115,6 +115,16 @@ function gridHTML() {
   const r = filtered(), sum = r.reduce((t, i) => t + (valueOf(i).usd || 0), 0);
   return `<p class="soft num" style="margin:14px 0">${r.length} of ${S.items.length} shown, worth about ${money(sum)}</p>${r.length ? `<div class="grid" style="--cols:${S.set.cols}">${r.map(i => tile(i, { label: `${esc(i.series)}${nn(i)}<small>${esc(i.grade || 'Raw')}${i.year ? ', ' + i.year : ''}${i.variant ? `<br><b class="rar">${esc(i.variant)}</b>` : ''}</small>` })).join('')}</div>` : `<div class="empty"><h3>No comics match</h3><p>Try fewer filters.</p><button class="btn" data-act="clearf">Clear filters</button></div>`}`;
 }
+// The ten comics worth the most: first three on a podium, the rest in a list
+const burst = (n, c = '') => { const p = Array.from({ length: 26 }, (_, k) => { const a = k * Math.PI / 13 - Math.PI / 2, q = k % 2 ? 34 : 47 - (k % 4 ? 5 : 0); return (50 + q * Math.cos(a)).toFixed(1) + ',' + (50 + q * Math.sin(a)).toFixed(1); }).join(' '); return `<svg class="burst ${c}" viewBox="0 0 100 100" aria-hidden="true"><polygon points="${p}"/><text x="50" y="${n > 9 ? 62 : 65}" ${n > 9 ? 'style="font-size:34px"' : ''}>${n}</text></svg>`; };
+function topTen() {
+  const r = S.items.map(i => ({ i, v: valueOf(i) })).filter(x => x.v.usd > 0).sort((a, b) => b.v.usd - a.v.usd || a.i.series.localeCompare(b.i.series)).slice(0, 10);
+  if (!r.length) return '<div class="empty"><h3>No prices yet</h3><p>Open a comic and check what it\'s worth. Your most valuable ones then show up here.</p></div>';
+  const price = v => (v.kind === 'guess' ? '~' : '') + money(v.usd), name = i => `${esc(i.series)}${nn(i)}`, sum = r.reduce((t, x) => t + x.v.usd, 0), all = total();
+  return `<div class="podium">${r.slice(0, 3).map(({ i, v }, n) => `<button class="p${n + 1}" data-act="open" data-ref="${ref(i)}" aria-label="Number ${n + 1}: ${name(i)}, ${price(v)}"><span class="hold">${cover(i)}</span><span class="step">${burst(n + 1)}<strong class="num">${price(v)}</strong><span>${name(i)}</span></span></button>`).join('')}</div>
+  <p class="topsum">${r.length > 9 ? 'Your top 10 are' : r.length > 1 ? `These ${r.length} are` : 'This one is'} worth about <b class="num">${money(sum)}</b>${S.items.length > r.length ? `, ${Math.round(sum / all * 100)}% of your whole collection` : ''}.</p>
+  <ol class="toplist" start="4">${r.slice(3).map(({ i, v }, n) => `<li><button data-act="open" data-ref="${ref(i)}">${burst(n + 4, 'sm')}${cover(i)}<span><b>${name(i)}</b><small>${esc([i.grade || 'Raw', i.year].filter(Boolean).join(', '))}</small></span><strong class="num">${price(v)}</strong></button></li>`).join('')}</ol>`;
+}
 function runGroups() {
   const g = new Map();
   for (const i of S.items) { const k = i.ss || slug(i.series, i.syear || i.year || 0); if (!g.has(k)) g.set(k, { k, series: i.series, pub: i.pub, items: [], year: i.syear || i.year }); g.get(k).items.push(i); }
@@ -124,8 +134,8 @@ function collection() {
   const c = S.col, n = S.items.length, head = band('Collection', 3, `<button class="icon" data-act="addmanual" aria-label="Add a comic">${I('plus')}</button>`);
   if (!n) return head + `<div class="empty"><h3>Your box is empty</h3><p>Scan a comic, or look it up by name. You can also look around with sample comics first and delete them later.</p><div class="stackb"><button class="btn" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button><button class="btn alt" data-act="addmanual">Look it up</button><button class="btn alt" data-act="sample">Try sample comics</button></div></div>`;
   const f = activeFilters();
-  return head + `<div class="seg" role="group" aria-label="View">${[['all', 'All comics'], ['runs', 'Series and missing']].map(([v, l]) => `<button data-act="colmode" data-v="${v}" aria-pressed="${c.mode === v}">${l}</button>`).join('')}</div>
-  ${c.mode === 'all' ? `<div style="display:flex;gap:10px;margin-top:12px"><label class="search" style="flex:1">${I('find')}<input id="colq" type="search" placeholder="Search your comics" aria-label="Search your comics" value="${esc(c.q)}"></label><button class="btn alt" data-act="filters" aria-label="Filters">${I('filter')}${f || ''}</button></div>
+  return head + `<div class="seg" role="group" aria-label="View">${[['all', 'All comics'], ['top', 'Top 10'], ['runs', 'Missing']].map(([v, l]) => `<button data-act="colmode" data-v="${v}" aria-pressed="${c.mode === v}">${l}</button>`).join('')}</div>
+  ${c.mode === 'top' ? topTen() : c.mode === 'all' ? `<div style="display:flex;gap:10px;margin-top:12px"><label class="search" style="flex:1">${I('find')}<input id="colq" type="search" placeholder="Search your comics" aria-label="Search your comics" value="${esc(c.q)}"></label><button class="btn alt" data-act="filters" aria-label="Filters">${I('filter')}${f || ''}</button></div>
   <div class="chips">${[['first', 'First issues'], ['variant', 'Variants'], ['key', 'Key issues']].map(([k, l]) => `<button class="chip" data-act="tog" data-v="${k}" aria-pressed="${c[k]}">${l}</button>`).join('')}${['Marvel', 'DC'].map(p => `<button class="chip" data-act="pubf" data-v="${p}" aria-pressed="${c.pub === p}">${p}</button>`).join('')}</div><div id="colgrid">${gridHTML()}</div>`
     : `<div style="margin-top:8px">${runGroups().map(r => `<button class="run ${cls(r.pub)}" data-act="run" data-ref="${ref(r)}"><span class="fan">${r.items.slice(0, 3).map(i => cover(i)).join('')}</span><span><h3>${esc(r.series)}</h3><span class="soft num">${r.full ? `${r.have} of ${r.total} issues` : `${r.have} owned, up to #${r.total}`}</span><span class="bar" style="display:block"><i style="width:${Math.max(3, Math.min(100, r.have / r.total * 100))}%"></i></span></span></button>`).join('')}</div>`}`;
 }
@@ -490,7 +500,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); render(); await load();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v16';
+const VERSION = 'longbox-v17';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
   try { const v = /longbox-v\d+/.exec(await (await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })).text())?.[0]; $('#update').hidden = !v || v === VERSION; } catch { /* offline */ }
