@@ -1,7 +1,7 @@
-// NEW: A new update screen, right on the main page
+// NEW: Fast scan: a whole pile without stopping | An alert when you find a key comic | Boxes, stats, badges and a price list | Shop mode with a wish list | See which sets are almost complete | A backup reminder, and more
 // Keeps the app working offline. Data and pages: network first. Covers: saved after first view.
-const V = 'longbox-v18', IMG = 'longbox-covers';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
+const V = 'longbox-v19', IMG = 'longbox-covers';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== IMG).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 const trim = async () => { const c = await caches.open(IMG), k = await c.keys(); for (const r of k.slice(0, Math.max(0, k.length - 700))) await c.delete(r); };

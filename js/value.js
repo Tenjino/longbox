@@ -2,7 +2,7 @@
 export const gradeKey = g => { const m = /(\d{1,2}(?:\.\d)?)/.exec(g || ''); return /raw/i.test(g || 'Raw') || !m ? 'Raw' : String(+m[1]); };
 const byDate = (a, b) => (b.date || '').localeCompare(a.date || '');
 // What an ordinary modern comic usually sells for, in dollars. Old, key and first issues vary too much to guess.
-const SLAB = [[9.8, 60], [9.6, 38], [9.4, 28], [9.2, 25], [0, 18]], RAW = { NM: 4, VF: 3, FN: 2, VG: 1, G: 1 };
+const SLAB = [[9.8, 60], [9.6, 38], [9.4, 28], [9.2, 25], [0, 18]], RAW = { NM: 4, VF: 3, FN: 2, VG: 1, G: 1, Fair: 1, Poor: 1 };
 export function guess(i) {
   if (!(i.year >= 1992) || i.key || i.book || String(i.num) === '1') return null;
   const g = gradeKey(i.grade); if (g !== 'Raw') return SLAB.find(x => +g >= x[0])[1];

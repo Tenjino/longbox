@@ -5,6 +5,7 @@ import { rates, news, local } from './api.js';
 import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, withNumber, canHave, fromCover, byBarcode, match, bySlug, connected, connect, disconnect, total as listed } from './find.js';
 import { readBarcode, liveReader, readCover, numberFrom } from './scan.js';
 import { finderOn, finderOff, finderConnect, identify } from './finder.js';
+import { more } from './more.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -54,7 +55,7 @@ const reg = new Map(); let rid = 0;
 const ref = o => { const k = 'r' + ++rid; reg.set(k, o); if (reg.size > 6000) reg.delete(reg.keys().next().value); return k; };
 const tile = (o, { label, sticker = true, miss } = {}) => {
   const own = o.sales && o.id ? o : owned(o), v = own && sticker ? valueOf(own) : {};
-  return `<button data-act="open" data-ref="${ref(own || o)}" class="${miss ? 'miss' : own ? 'own' : ''}" aria-label="${esc(o.series)} ${esc(o.num)}${miss ? ', missing' : own ? ', in your collection' : ''}">${cover(own || o, (v?.usd != null ? `<span class="sticker num ${v.kind === 'guess' ? 'rough' : ''}">${v.kind === 'guess' ? '~' : ''}${money(v.usd, undefined, 1)}</span>` : '') + (own?.variant ? '<span class="tag">Variant</span>' : ''))}<span class="lbl">${label ?? `${esc(o.series)}${nn(o)}`}</span></button>`;
+  return `<button data-act="open" data-ref="${ref(own || o)}" class="${miss ? 'miss' : own ? 'own' : ''}" aria-label="${esc(o.series)} ${esc(o.num)}${miss ? ', missing' : own ? ', in your collection' : ''}">${cover(own || o, (v?.usd != null ? `<span class="sticker num ${v.kind === 'guess' ? 'rough' : ''}">${v.kind === 'guess' ? '~' : ''}${money(v.usd, undefined, 1)}</span>` : '') + (own?.variant ? '<span class="tag">Variant</span>' : '') + (own && M.keyOf(own) ? burst('KEY', 'kt') : ''))}<span class="lbl">${label ?? `${esc(o.series)}${nn(o)}`}</span></button>`;
 };
 const toast = (t, ms = 2800) => { $('#toast').innerHTML = `<div>${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => $('#toast').innerHTML = '', ms); };
 
@@ -96,7 +97,7 @@ function home() {
   const rail = p => pub(p).length ? `<div class="pubhead ${p}"><b>${p}</b><span class="soft">${pub(p).length} new ${pub(p).length > 1 ? 'issues' : 'issue'}</span></div><div class="rail">${pub(p).map(i => tile(i, { sticker: false, label: `${esc(i.series)}${nn(i)}${owned(i) ? '<small>You have it</small>' : ''}` })).join('')}</div>` : '';
   return `<div class="hero">${wall()}<div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${checked() < n ? '<small class="abt">about</small> ' : ''}${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${checked()} with a checked price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`
-    : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>
+    : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>${M.homeTop()}
   <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
   <section><div class="sh"><h2>Comic news</h2></div><div class="seg" role="group" aria-label="News from">${[['all', 'Everything'], ['Marvel', 'Marvel'], ['DC', 'DC']].map(([v, l]) => `<button data-act="newspub" data-v="${v}" aria-pressed="${S.newsPub === v}">${l}</button>`).join('')}</div><div style="margin-top:16px">${arts.map((a, i) => newsItem(a, i === 0)).join('') || `<p class="soft">${S.ready ? 'No stories right now. Open the app again when you are online.' : 'Loading stories'}</p>`}</div></section>
   ${revs.length ? `<section><div class="sh"><h2>What critics say</h2></div>${revs.map(r => newsItem(r)).join('')}</section>` : ''}
@@ -106,7 +107,7 @@ function home() {
 const isFirst = i => i.first || String(i.num) === '1';
 function filtered() {
   const c = S.col, q = c.q.toLowerCase().trim();
-  const r = S.items.filter(i => (!q || `${i.series} ${i.num} ${i.name || ''} ${(i.chars || []).join(' ')} ${i.variant || ''}`.toLowerCase().includes(q)) && (!c.pub || (i.pub || 'Other') === c.pub) && (!c.dec || decade(i.year) === c.dec) && c.chars.every(x => i.chars?.includes(x)) && (!c.first || isFirst(i)) && (!c.variant || i.variant) && (!c.key || grailFor(i) || i.key) && (!c.graded || gradeKey(i.grade) !== 'Raw') && (!c.unpriced || valueOf(i, true).usd == null));
+  const r = S.items.filter(i => (!q || `${i.series} ${i.num} ${i.name || ''} ${(i.chars || []).join(' ')} ${i.variant || ''}`.toLowerCase().includes(q)) && (!c.pub || (i.pub || 'Other') === c.pub) && (!c.dec || decade(i.year) === c.dec) && c.chars.every(x => i.chars?.includes(x)) && (!c.first || isFirst(i)) && (!c.variant || i.variant) && (!c.key || M.keyOf(i) || i.key) && (!c.graded || gradeKey(i.grade) !== 'Raw') && (!c.unpriced || valueOf(i, true).usd == null));
   const v = i => valueOf(i).usd ?? -1;
   return r.sort({ value: (a, b) => v(b) - v(a), added: (a, b) => b.added - a.added, title: (a, b) => a.series.localeCompare(b.series) || a.num - b.num, old: (a, b) => (a.year || 9999) - (b.year || 9999) }[c.sort]);
 }
@@ -116,7 +117,7 @@ function gridHTML() {
   return `<p class="soft num" style="margin:14px 0">${r.length} of ${S.items.length} shown, worth about ${money(sum)}</p>${r.length ? `<div class="grid" style="--cols:${S.set.cols}">${r.map(i => tile(i, { label: `${esc(i.series)}${nn(i)}<small>${esc(i.grade || 'Raw')}${i.year ? ', ' + i.year : ''}${i.variant ? `<br><b class="rar">${esc(i.variant)}</b>` : ''}</small>` })).join('')}</div>` : `<div class="empty"><h3>No comics match</h3><p>Try fewer filters.</p><button class="btn" data-act="clearf">Clear filters</button></div>`}`;
 }
 // The ten comics worth the most: first three on a podium, the rest in a list
-const burst = (n, c = '') => { const p = Array.from({ length: 26 }, (_, k) => { const a = k * Math.PI / 13 - Math.PI / 2, q = k % 2 ? 34 : 47 - (k % 4 ? 5 : 0); return (50 + q * Math.cos(a)).toFixed(1) + ',' + (50 + q * Math.sin(a)).toFixed(1); }).join(' '); return `<svg class="burst ${c}" viewBox="0 0 100 100" aria-hidden="true"><polygon points="${p}"/><text x="50" y="${n > 9 ? 62 : 65}" ${n > 9 ? 'style="font-size:34px"' : ''}>${n}</text></svg>`; };
+const burst = (n, c = '', fill = '') => { const len = String(n).length; const p = Array.from({ length: 26 }, (_, k) => { const a = k * Math.PI / 13 - Math.PI / 2, q = k % 2 ? 34 : 47 - (k % 4 ? 5 : 0); return (50 + q * Math.cos(a)).toFixed(1) + ',' + (50 + q * Math.sin(a)).toFixed(1); }).join(' '); return `<svg class="burst ${c}" viewBox="0 0 100 100" aria-hidden="true"><polygon points="${p}" ${fill ? `style="fill:${fill}"` : ''}/><text x="50" y="${[0, 65, 62, 59][len] || 58}" ${len > 1 ? `style="font-size:${len > 2 ? 23 : 34}px"` : ''}>${n}</text></svg>`; };
 function topTen() {
   const r = S.items.map(i => ({ i, v: valueOf(i) })).filter(x => x.v.usd > 0).sort((a, b) => b.v.usd - a.v.usd || a.i.series.localeCompare(b.i.series)).slice(0, 10);
   if (!r.length) return '<div class="empty"><h3>No prices yet</h3><p>Open a comic and check what it\'s worth. Your most valuable ones then show up here.</p></div>';
@@ -137,7 +138,7 @@ function collection() {
   return head + `<div class="seg" role="group" aria-label="View">${[['all', 'All comics'], ['top', 'Top 10'], ['runs', 'Missing']].map(([v, l]) => `<button data-act="colmode" data-v="${v}" aria-pressed="${c.mode === v}">${l}</button>`).join('')}</div>
   ${c.mode === 'top' ? topTen() : c.mode === 'all' ? `<div style="display:flex;gap:10px;margin-top:12px"><label class="search" style="flex:1">${I('find')}<input id="colq" type="search" placeholder="Search your comics" aria-label="Search your comics" value="${esc(c.q)}"></label><button class="btn alt" data-act="filters" aria-label="Filters">${I('filter')}${f || ''}</button></div>
   <div class="chips">${[['first', 'First issues'], ['variant', 'Variants'], ['key', 'Key issues']].map(([k, l]) => `<button class="chip" data-act="tog" data-v="${k}" aria-pressed="${c[k]}">${l}</button>`).join('')}${['Marvel', 'DC'].map(p => `<button class="chip" data-act="pubf" data-v="${p}" aria-pressed="${c.pub === p}">${p}</button>`).join('')}</div><div id="colgrid">${gridHTML()}</div>`
-    : `<div style="margin-top:8px">${runGroups().map(r => `<button class="run ${cls(r.pub)}" data-act="run" data-ref="${ref(r)}"><span class="fan">${r.items.slice(0, 3).map(i => cover(i)).join('')}</span><span><h3>${esc(r.series)}</h3><span class="soft num">${r.full ? `${r.have} of ${r.total} issues` : `${r.have} owned, up to #${r.total}`}</span><span class="bar" style="display:block"><i style="width:${Math.max(3, Math.min(100, r.have / r.total * 100))}%"></i></span></span></button>`).join('')}</div>`}`;
+    : `${M.almost()}<div style="margin-top:8px">${runGroups().map(r => `<button class="run ${cls(r.pub)}" data-act="run" data-ref="${ref(r)}"><span class="fan">${r.items.slice(0, 3).map(i => cover(i)).join('')}</span><span><h3>${esc(r.series)}</h3><span class="soft num">${r.full ? `${r.have} of ${r.total} issues` : `${r.have} owned, up to #${r.total}`}</span><span class="bar" style="display:block"><i style="width:${Math.max(3, Math.min(100, r.have / r.total * 100))}%"></i></span></span></button>`).join('')}</div>`}`;
 }
 
 const ERAS = ['All', 'Holy grail', 'Golden Age', 'Silver Age', 'Bronze Age', 'Copper Age'];
@@ -188,13 +189,13 @@ function openIssue(o) {
   const m = sheet(() => {
     const live = S.items.find(i => i.id === it.id); if (live) it = live;
     const mine = !!live, g = grailFor(it), v = mine ? valueOf(it) : null, sales = [...((mine ? it.sales : g?.sales) || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    return `<div class="detail"><div>${cover(it)}</div><div><h2 style="font-size:24px">${esc(it.series)}${nn(it)}</h2><p class="soft">${esc([it.pub, it.year].filter(Boolean).join(', '))}</p>${it.name ? `<p style="margin-top:6px">${esc(it.name)}</p>` : ''}${g ? `<p style="margin-top:8px;font-weight:600">${esc(g.why)}</p>` : ''}${it.variant ? `<p class="small" style="margin-top:6px">Variant: ${esc(it.variant)}</p>` : ''}</div></div>
+    return `<div class="detail"><div>${cover(it)}</div><div><h2 style="font-size:24px">${esc(it.series)}${nn(it)}</h2><p class="soft">${esc([it.pub, it.year].filter(Boolean).join(', '))}</p>${it.name ? `<p style="margin-top:6px">${esc(it.name)}</p>` : ''}${M.keyOf(it) ? `<p class="keyline">${burst('KEY', 'kl')}<span>${esc(M.keyOf(it))}</span></p>` : ''}${it.variant ? `<p class="small" style="margin-top:6px">Variant: ${esc(it.variant)}</p>` : ''}</div></div>
     ${mine ? `<div class="worth">${v.usd != null ? `<span>${v.kind === 'guess' ? 'Rough guess' : 'Worth about'}</span><span class="price num">${money(v.usd)}</span><span style="font-weight:600">${v.kind === 'guess' ? esc(v.note || 'The usual price for an ordinary comic this new. Some issues are worth much more, so check it.') : v.kind === 'sales' ? `${v.n > 1 ? `Average of the last ${v.n} sales` : `One sale on ${esc(v.src)}`}${v.date ? ', ' + day(v.date) : ''}` : `${safe(v.url) ? `<a href="${safe(v.url)}" target="_blank" rel="noopener">${esc(v.src || 'Source')}</a>` : esc(v.src || 'Set by you')}${v.date ? ', ' + day(v.date) : ''}`}</span>${v.note && v.kind !== 'guess' ? `<p style="margin-top:6px">${esc(v.note)}</p>` : ''}${it.paid != null ? `<p style="margin-top:6px">You paid ${money(it.paid)}, so ${v.usd >= it.paid ? 'up' : 'down'} ${money(Math.abs(v.usd - it.paid))}</p>` : ''}`
       : '<b style="font-size:19px">Worth not checked yet</b><p style="margin-top:4px">First issues, key issues and older comics vary too much to guess.</p>'}<button class="btn wide" style="margin-top:12px" data-act="setworth" data-ref="${ref(it)}">${v.usd != null && v.kind !== 'guess' ? 'Change the worth' : "Check what it's worth"}</button></div>`
-      : `<div class="stackb"><button class="btn" data-act="own" data-ref="${ref(it)}">${I('plus')}Add to my collection</button></div><section><h2>What it's worth</h2><div class="shops">${worthLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div></section>`}
+      : `<div class="stackb"><button class="btn" data-act="own" data-ref="${ref(it)}">${I('plus')}Add to my collection</button>${M.wishBtn(it)}</div><section><h2>What it's worth</h2><div class="shops">${worthLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div></section>`}
     ${sales.length ? `<section><h2>${mine ? 'Sales' : 'Sales on record'}</h2>${sales.map((s, n) => `<div class="sale ${mine && gradeKey(s.grade) !== gradeKey(it.grade) ? 'dim' : ''}"><span><b class="num">${money(s.usd)}</b> <span class="soft">${both(s.usd)}</span><br><span class="small">${esc(s.grade)}, ${safe(s.url) ? `<a href="${safe(s.url)}" target="_blank" rel="noopener">${esc(s.venue)}</a>` : esc(s.venue)}${s.date ? ', ' + day(s.date) : ''}</span></span>${mine ? `<button class="icon" data-act="delsale" data-ref="${ref([it.id, s])}" aria-label="Delete this sale">${I('bin')}</button>` : ''}</div>`).join('')}</section>` : ''}
     ${story(it)}
-    ${mine ? `<section><h2>Your copy</h2><div class="set"><span>Condition</span><b>${esc(it.grade || 'Raw')}</b></div>${it.cert ? `<div class="set"><span>CGC number</span><a href="https://www.cgccomics.com/certlookup/${esc(it.cert)}/" target="_blank" rel="noopener"><b class="num">${esc(it.cert)}</b></a></div>` : ''}<div class="set"><span>Cover</span><b style="text-align:end">${esc(it.variant || 'Standard')}</b></div><div class="set"><span>Characters</span><b style="text-align:end">${esc((it.chars || []).join(', ')) || 'None'}</b></div>${it.notes ? `<p style="padding:12px 0">${esc(it.notes)}</p>` : ''}<div class="stackb"><button class="btn alt" data-act="edit" data-ref="${ref(it)}">Edit details or photo</button><button class="btn danger" data-act="remove" data-ref="${ref(it)}">Remove from collection</button></div></section>` : ''}${!it.book ? `<button class="btn alt wide" style="margin-top:12px" data-act="toseries">See the whole series</button>` : ''}`;
+    ${mine ? `<section><h2>Your copy</h2><div class="set"><span>Condition</span><b>${esc(it.grade || 'Raw')}</b></div>${it.cert ? `<div class="set"><span>CGC number</span><a href="https://www.cgccomics.com/certlookup/${esc(it.cert)}/" target="_blank" rel="noopener"><b class="num">${esc(it.cert)}</b></a></div>` : ''}<div class="set"><span>Cover</span><b style="text-align:end">${esc(it.variant || 'Standard')}</b></div><div class="set"><span>Box</span><b style="text-align:end">${esc(it.box || 'No box yet')}</b></div><div class="set"><span>Characters</span><b style="text-align:end">${esc((it.chars || []).join(', ')) || 'None'}</b></div>${it.notes ? `<p style="padding:12px 0">${esc(it.notes)}</p>` : ''}<div class="stackb"><button class="btn alt" data-act="edit" data-ref="${ref(it)}">Edit details or photo</button><button class="btn alt" data-act="sell" data-ref="${ref(it)}">Sell this comic</button><button class="btn danger" data-act="remove" data-ref="${ref(it)}">Remove from collection</button></div></section>` : ''}${!it.book ? `<button class="btn alt wide" style="margin-top:12px" data-act="toseries">See the whole series</button>` : ''}`;
   }, { full: true });
   m.act = { toseries: async () => { await build(S.catalog.series); const s = bySlug(it.ss) || resolve(it.series, it.year); s ? openRun({ k: s.slug, series: s.name, pub: s.pub, total: s.count || 1, syear: s.year }) : toast('This series is not in the list yet'); }, connect: connectSheet };
   (async () => {
@@ -222,7 +223,7 @@ function connectSheet() {
   m.act = { keep: async () => { await connect(kept, true); done('Key saved'); }, on: async () => { const v = $('#cvk', m.el).value.trim() || kept; busy = true; msg = ''; m.draw(); try { await connect(v); done('Connected'); } catch (e) { busy = false; kept = e.message === 'shape' ? '' : v; msg = e.message === 'shape' ? 'That does not look like a full key. It has 40 letters and digits.' : /key/i.test(e.message) ? 'Comic Vine did not accept that key. Copy it again and retry.' : 'Comic Vine did not confirm the key. It may be busy, because it allows only so many requests an hour, or the key may be wrong. Try again later, or save it now if you are sure you copied it fully.'; m.draw(); } }, off: () => { disconnect(); pop(); redraw(); toast('Disconnected'); } };
 }
 
-const GRADES = ['Raw', 'Raw NM', 'Raw VF', 'Raw FN', 'Raw VG', 'Raw G', ...[9.9, 9.8, 9.6, 9.4, 9.2, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.8, 1.5, 1, .5].map(g => 'CGC ' + g.toFixed(1))];
+const GRADES = ['Raw', 'Raw NM', 'Raw VF', 'Raw FN', 'Raw VG', 'Raw G', 'Raw Fair', 'Raw Poor', ...[9.9, 9.8, 9.6, 9.4, 9.2, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.8, 1.5, 1, .5].map(g => 'CGC ' + g.toFixed(1))];
 const field = (id, label, inner) => `<label class="f" for="${id}"><span>${label}</span>${inner}</label>`;
 const inp = (id, v = '', x = '') => `<input id="${id}" value="${esc(v)}" ${x}>`;
 const gradeSel = (id, g) => `<select id="${id}">${[...new Set([g || 'Raw', ...GRADES])].map(x => `<option ${x === (g || 'Raw') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
@@ -246,32 +247,37 @@ function twinSheet(it, twins, add) {
 // Add or edit one comic
 function form(o, photo) {
   const editing = !!S.items.find(i => i.id === o.id); let shot = photos.get(o.id) || (o.img ? null : photo) || null;
-  const m = sheet(() => `<div class="detail"><div id="f-prev">${cover({ ...o, img: shot || o.img })}</div><div><label class="btn alt wide">${I('cam')}Your photo<input type="file" accept="image/*" id="f-photo" hidden></label><p class="soft small" style="margin-top:8px">Optional. Your own photo replaces the cover picture.</p></div></div>
+  const m = sheet(() => `${editing ? '' : M.keyBox(o)}<div class="detail"><div id="f-prev">${cover({ ...o, img: shot || o.img })}</div><div><label class="btn alt wide">${I('cam')}Your photo<input type="file" accept="image/*" id="f-photo" hidden></label><p class="soft small" style="margin-top:8px">Optional. Your own photo replaces the cover picture.</p></div></div>
    ${field('f-series', 'Series', inp('f-series', o.series, 'autocomplete="off"'))}<div class="two">${field('f-num', 'Issue number', inp('f-num', o.num))}${field('f-year', 'Year', inp('f-year', o.year || '', 'inputmode="numeric" maxlength="4"'))}</div>
-   <div class="two">${field('f-pub', 'Publisher', `<select id="f-pub">${[...new Set(['Marvel', 'DC', 'Image', 'Dark Horse', 'IDW', 'Boom!', 'Dynamite', 'Archie', 'Valiant', 'Other', o.pub].filter(Boolean))].map(p => `<option ${p === (o.pub || 'Marvel') ? 'selected' : ''}>${p}</option>`).join('')}</select>`)}${field('f-grade', 'Condition', gradeSel('f-grade', o.grade))}</div>
+   <div class="two">${field('f-pub', 'Publisher', `<select id="f-pub">${[...new Set(['Marvel', 'DC', 'Image', 'Dark Horse', 'IDW', 'Boom!', 'Dynamite', 'Archie', 'Valiant', 'Other', o.pub].filter(Boolean))].map(p => `<option ${p === (o.pub || 'Marvel') ? 'selected' : ''}>${p}</option>`).join('')}</select>`)}${field('f-grade', 'Condition', gradeSel('f-grade', o.grade))}</div><button class="linkb" data-act="cond">Not sure about the condition? Let me help</button>
    <div class="two">${field('f-variant', 'Variant cover', inp('f-variant', o.variant, 'placeholder="Blank if standard"'))}${field('f-paid', `Price paid (${SYM[S.set.cur]})`, inp('f-paid', o.paid != null ? +(o.paid * S.fx.rates[S.set.cur]).toFixed(2) : '', 'inputmode="decimal"'))}</div>
-   ${field('f-chars', 'Characters, split by commas', inp('f-chars', guessChars(o).join(', ')))}${field('f-notes', 'Notes', `<textarea id="f-notes" style="min-height:76px">${esc(o.notes || '')}</textarea>`)}
+   ${M.boxInput(o.box ?? (editing || o.tray ? '' : kv.get('lastbox', '')))}${field('f-chars', 'Characters, split by commas', inp('f-chars', guessChars(o).join(', ')))}${field('f-notes', 'Notes', `<textarea id="f-notes" style="min-height:76px">${esc(o.notes || '')}</textarea>`)}
    <button class="btn wide" style="margin-top:18px" data-act="save">${editing ? 'Save changes' : 'Add to my collection'}</button>`, { full: true, title: editing ? 'Edit comic' : 'Add comic' });
   const el = m.el;
   el.addEventListener('change', async e => { if (e.target.id === 'f-photo' && e.target.files[0]) { try { shot = await shrink(e.target.files[0]); $('#f-prev', el).innerHTML = cover({ ...o, id: null, img: shot }); } catch { toast('That picture could not be opened'); } } });
+  m.act = { cond: () => { const now = $('#f-grade', el).value; M.condition({ ...o, grade: now }, (g, w) => { $('#f-grade', el).value = g; if (w) { o.worth = w; o.grade = g; } toast('Condition set'); }); } };
   m.save = async sure => {
     if (m.busy) return; m.busy = true; try { await keep(sure === true); } finally { m.busy = false; }
   };
   const keep = async sure => {
     const val = i => $('#f-' + i, el).value.trim(); if (!val('series') || !val('num') && !o.book) return toast('Add a series and an issue number');
     const num = val('num').replace(/^#/, ''), paid = parseFloat(val('paid').replace(/[^\d.]/g, ''));
-    const it = { ...o, id: editing ? o.id : crypto.randomUUID(), series: val('series'), num, year: +val('year') || 0, pub: val('pub'), grade: val('grade'), variant: val('variant'), paid: Number.isFinite(paid) ? paid / S.fx.rates[S.set.cur] : null, chars: val('chars').split(',').map(x => x.trim()).filter(Boolean), notes: val('notes'), worth: editing && val('grade') !== (o.grade || 'Raw') ? null : o.worth, added: o.added || Date.now(), sales: o.sales || [] };
+    const it = { ...o, id: editing ? o.id : crypto.randomUUID(), series: val('series'), num, year: +val('year') || 0, pub: val('pub'), grade: val('grade'), variant: val('variant'), paid: Number.isFinite(paid) ? paid / S.fx.rates[S.set.cur] : null, chars: val('chars').split(',').map(x => x.trim()).filter(Boolean), notes: val('notes'), box: M.addBox(val('box')), tray: undefined, worth: editing && val('grade') !== (o.grade || 'Raw') ? null : o.worth, added: o.added || Date.now(), sales: o.sales || [] };
     if (!editing) { const g = grailFor(it); it.sales = (g?.sales || []).map(s => ({ ...s, builtin: 1 })); if (g) { it.img ||= g.img; it.key = 1; } }
     if (!it.ss) { await build(S.catalog.series).catch(() => {}); const s0 = resolve(it.series, it.year); if (s0) { it.ss = s0.slug; it.syear = s0.year; } }
     if (!editing && !sure) { const twins = doubles(it); if (twins.length) return twinSheet(it, twins, () => m.save(true)); }
     if (!it.img) await fill([it]).catch(() => 0);
     try { await db.putItem(it); if (shot && shot !== photos.get(it.id)) { await db.putPhoto(it.id, shot); photos.set(it.id, shot); } } catch { return toast('Could not save. Your phone storage may be full.'); }
     const at = S.items.findIndex(i => i.id === it.id); at < 0 ? S.items.push(it) : S.items[at] = it;
-    if (o.upc && !editing) { const k = kv.get('upc', {}); k[o.upc] = { series: it.series, pub: it.pub, ss: it.ss, syear: it.syear }; kv.set('upc', k); }
+    if (!editing) { learn(it, o.upc); M.gotIt(it); kv.set('lastbox', it.box); }
     track(); navigator.storage?.persist?.().catch(() => {}); m.saved = true;
-    if (editing) { pop(); redraw(); toast('Changes saved'); } else { closeAll(); render(true); openIssue(it); toast(`${it.series} #${it.num} added`); }
+    if (editing) { pop(); redraw(); toast('Changes saved'); } else { closeAll(); if (o.tray) M.fromTray(o.tray); render(true); if (o.tray) M.openTray(); else openIssue(it); toast(`${it.series}${it.num ? ' #' + it.num : ''} added`); setTimeout(M.newBadges, 3000); }
   };
 }
+// Remember which series a barcode belongs to
+function learn(it, upc) { if (!upc) return; const k = kv.get('upc', {}); k[upc] = { series: it.series, pub: it.pub, ss: it.ss, syear: it.syear }; kv.set('upc', k); }
+// A complete collection entry from what the scanner or the wish list knows
+function fresh(o) { const it = { ...o, id: crypto.randomUUID(), num: String(o.num || ''), year: +o.year || 0, grade: o.grade || 'Raw', variant: o.variant || '', paid: null, notes: o.notes || '', worth: null, added: Date.now(), sales: [] }, g = grailFor(it); if (g) { it.sales = g.sales.map(s => ({ ...s, builtin: 1 })); it.img ||= g.img; it.key = 1; } it.chars = guessChars(it).slice(0, 12); return it; }
 async function shrink(file) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 900 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
   c.width = bmp.width * k; c.height = bmp.height * k; c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .82);
@@ -323,16 +329,16 @@ function lookup(pre = {}, photo) {
     return `${!q.trim() && !hits ? `<p class="soft" style="padding:14px 0">Type a series name. You can add an issue number and a year, like <b>Batman 404</b> or <b>X-Men 1991 1</b>.</p>` : ''}${out.map(row).join('')}${foot}${q.trim() && !connected() ? `<div class="empty"><h3>${out.length ? 'Not the one you need?' : 'Not in the built-in list'}</h3><p>Take a photo below, or connect your Comic Vine key to search there too.</p><button class="btn" data-act="connect">Connect</button></div>` : ''}<button class="btn wide" style="margin-top:16px" data-act="hunt">${I('cam')}Find it from a photo</button><button class="btn alt wide" style="margin-top:10px" data-act="byhand">${q.trim() ? `Add "${esc(q.trim())}" by hand` : 'Add by hand'}</button>`;
   };
   const show = () => { const e = $('#lres', m.el); if (e) e.innerHTML = res(); };
-  const m = sheet(() => `${pre.note ? `<p style="margin-bottom:12px;font-weight:600">${esc(pre.note)}</p>` : ''}<label class="search">${I('find')}<input id="lq" type="search" enterkeyhint="search" placeholder="Batman 404, X-Men 1991..." aria-label="Series name" value="${esc(q)}" autocomplete="off"></label><div id="lres" style="margin-top:8px">${res()}</div>`, { full: true, title: 'Which comic is it?' });
+  const m = sheet(() => `${pre.note ? `<div class="lnote">${photo ? `<img src="${photo}" alt="Your photo">` : ''}<p>${esc(pre.note)}</p></div>` : ''}<label class="search">${I('find')}<input id="lq" type="search" enterkeyhint="search" placeholder="Batman 404, X-Men 1991..." aria-label="Series name" value="${esc(q)}" autocomplete="off"></label><div id="lres" style="margin-top:8px">${res()}</div>`, { full: true, title: 'Which comic is it?' });
   const goLive = async () => { const me = q; if (!connected() || parse(me).name.length < 3) return; live = 'on'; show(); try { const got = await searchLive(me); if (me !== q) return; live = got.length ? '' : search(me).length ? '' : 'none'; } catch { if (me !== q) return; live = 'bad'; } show(); };
   m.el.addEventListener('input', e => { if (e.target.id === 'lq') { q = e.target.value; live = ''; show(); clearTimeout(timer); timer = setTimeout(goLive, 700); } });
   m.live = goLive; m.onclose = () => clearTimeout(timer);
   build(S.catalog.series).then(() => { ready = true; if (pre.cover) hits = fromCover(pre.cover); if (stack.includes(m)) show(); });
   m.act = {
-    connect: connectSheet, hunt: () => hunt(photo, { upc: pre.upc }),
-    byhand: () => form({ series: parse(q).name || q, num: num(), year: parse(q).year || 0, pub: pre.pub, upc: pre.upc, variant: pre.variant || '' }, photo),
+    connect: connectSheet, hunt: () => hunt(photo, { upc: pre.upc, tray: pre.tray }),
+    byhand: () => form({ tray: pre.tray, series: parse(q).name || q, num: num(), year: parse(q).year || 0, pub: pre.pub, upc: pre.upc, variant: pre.variant || '' }, photo),
     pickseries: async (_, s) => {
-      const o = { series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, grade: pre.grade || 'Raw', variant: pre.variant || '', chars: s.chars || [] };
+      const o = { tray: pre.tray, series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, grade: pre.grade || 'Raw', variant: pre.variant || '', chars: s.chars || [] };
       toast('Opening ' + s.name); const d = await seriesFile(s.slug); if (!stack.includes(m)) return; $('#toast').innerHTML = '';
       if (!d) { toast('Type the issue number. Longbox adds the cover when it can.'); if (s.count <= 12) o.year = s.year; return form({ ...o, num: num() }, photo); }
       const mk = x => ({ ...o, cid: x[0] || undefined, ...(x[1] ? {} : { book: 1 }), num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4) || s.year, img: x[4] ? d.base + x[4] : '' }), hit = num() && d.issues.filter(x => String(x[1]) === String(num()));
@@ -358,10 +364,10 @@ function filterSheet() {
 function ask(title, text, yes, fn) { const m = sheet(() => `<p>${esc(text)}</p><div class="two" style="margin-top:20px"><button class="btn alt" data-act="close">Cancel</button><button class="btn" data-act="yes">${esc(yes)}</button></div>`, { title }); m.act = { yes: () => { pop(); fn(); } }; }
 
 /* ---------- scanner ---------- */
-let cam = { stream: null, on: false, msg: '' };
-const scan = () => `${band('Scan', 5)}<div class="cam" id="cam" style="margin-top:0"><video id="vid" playsinline muted hidden></video><div class="idle" id="idle"><span style="width:56px;display:block">${I('scan')}</span><b style="font-size:20px">Point at the barcode or the cover</b><button class="btn" style="background:var(--hero);color:var(--heroink)" data-act="camon">Open camera</button></div><div class="msg" id="cmsg" role="status" hidden></div></div>
-  <div class="stackb"><button class="btn" data-act="shoot" id="shoot" hidden>${I('cam')}Take the picture</button><label class="btn alt">${I('pic')}Use a photo<input type="file" id="pfile" accept="image/*" hidden></label><button class="btn alt" data-act="addmanual">${I('find')}Look it up by name</button></div>
-  <section><h2>For the best scan</h2><p class="soft" style="margin-top:4px">Newer comics have a barcode with 5 small digits beside it. Those digits give the exact issue, cover and printing. For older comics, fill the frame with the front cover.</p></section>`;
+let cam = { stream: null, on: false, msg: '' }; S.fast = kv.get('fast', 0);
+const scan = () => `${band('Scan', 5)}<div class="seg" role="group" aria-label="How to scan" style="margin:0 0 12px">${[[0, 'One by one'], [1, 'Fast scan']].map(([v, l]) => `<button data-act="fast" data-v="${v}" aria-pressed="${!!S.fast === !!v}">${l}</button>`).join('')}</div><div id="traybar" ${S.fast ? '' : 'hidden'}>${M.trayBar()}</div><div class="cam" id="cam" style="margin-top:0"><video id="vid" playsinline muted hidden></video><div class="idle" id="idle"><span style="width:56px;display:block">${I('scan')}</span><b style="font-size:20px">Point at the barcode or the cover</b><button class="btn" style="background:var(--hero);color:var(--heroink)" data-act="camon">Open camera</button></div><div class="msg" id="cmsg" role="status" hidden></div></div>
+  <div class="stackb"><button class="btn" data-act="shoot" id="shoot" hidden>${I('cam')}Take the picture</button><label class="btn alt">${I('pic')}${S.fast ? 'Use photos, many at once' : 'Use a photo'}<input type="file" id="pfile" accept="image/*" ${S.fast ? 'multiple' : ''} hidden></label><button class="btn alt" data-act="addmanual">${I('find')}Look it up by name</button></div>
+  <section><h2>${S.fast ? 'How fast scan works' : 'For the best scan'}</h2><p class="soft" style="margin-top:4px">${S.fast ? 'Hold one barcode after another in front of the camera. One beep means it is in the tray, a low beep means it needs a look later, and three beeps mean a key comic. For comics without a barcode, tap "Take the picture" and carry on. Nothing joins your collection until you open the tray and add it.</p><p class="soft" style="margin-top:8px">' : ''}Newer comics have a barcode with 5 small digits beside it. Those digits give the exact issue, cover and printing. For older comics, fill the frame with the front cover.</p></section>`;
 const say = t => { const e = $('#cmsg'); if (e) { e.hidden = !t; e.textContent = t; } };
 async function camOn() {
   if (!navigator.mediaDevices?.getUserMedia) return $('#pfile').click();
@@ -370,7 +376,13 @@ async function camOn() {
 }
 function camOff() { cam.on = false; cam.stream?.getTracks().forEach(t => t.stop()); cam.stream = null; }
 function grab(v, max = 1400) { const c = document.createElement('canvas'), w = v.videoWidth || v.naturalWidth || v.width, h = v.videoHeight || v.naturalHeight || v.height, k = Math.min(1, max / Math.max(w, h)); c.width = w * k; c.height = h * k; c.getContext('2d', { willReadFrequently: true }).drawImage(v, 0, 0, c.width, c.height); return c; }
-async function loop() { const look = liveReader(); while (cam.on) { const v = $('#vid'); if (!v) return camOff(); if (stack.length) cam.free = Date.now(); else if (v.videoWidth) { try { const c = grab(v, 1920), b = await look(c); if (stack.length) continue; if (b && cam.on && !(!b.num && cam.last?.startsWith(b.upc)) && (b.upc + (b.num || '') !== cam.last || Date.now() - cam.free > 5000)) { cam.last = b.upc + (b.num || ''); navigator.vibrate?.(60); await found(b, null); } } catch { say('Take a picture of the cover'); return; } } await new Promise(r => setTimeout(r, 120)); } }
+async function loop() { const look = liveReader(); while (cam.on) { const v = $('#vid'); if (!v) return camOff(); if (stack.length) cam.free = Date.now(); else if (S.fast && v.videoWidth) { try { await fastLook(await look(grab(v, 1920)), v); } catch { say('Take a picture of the cover'); return; } } else if (v.videoWidth) { try { const c = grab(v, 1920), b = await look(c); if (stack.length) continue; if (b && cam.on && !(!b.num && cam.last?.startsWith(b.upc)) && (b.upc + (b.num || '') !== cam.last || Date.now() - cam.free > 5000)) { cam.last = b.upc + (b.num || ''); navigator.vibrate?.(60); await found(b, null); } } catch { say('Take a picture of the cover'); return; } } await new Promise(r => setTimeout(r, 120)); } }
+// Fast scan: a code counts after two equal reads, and the same comic counts again only after it was out of view for three seconds
+async function fastLook(b, v) {
+  if (!b || !cam.on || stack.length) return; const c = b.upc + (b.add || ''), now = Date.now(), same = cam.last === c || (!b.add && cam.last?.startsWith(b.upc)), gone = now - (cam.seen || 0) > 3000;
+  if (same && !gone) { cam.seen = now; return; } if (cam.twice !== c) { cam.twice = c; return; }
+  cam.twice = ''; cam.last = c; cam.seen = now; await M.fastCode(b, grab(v, 900).toDataURL('image/jpeg', .8)); cam.seen = Date.now();
+}
 async function found(b, photo, hits, text) {
   if (!hits) await build(S.catalog.series).catch(() => {}); const list = await byBarcode(b).catch(() => []);
   const k = kv.get('upc', {})[b.upc], variant = b.cover > 1 ? `Cover ${b.cover}` : '', pr = b.printing > 1 ? `Printing ${b.printing}` : '', v = [variant, pr].filter(Boolean).join(', ');
@@ -395,7 +407,7 @@ async function hunt(photo, extra = {}) {
   try { [o] = await Promise.all([identify(photo), build(S.catalog.series).catch(() => {})]); }
   catch (e) { hush(); toast({ key: 'Google did not accept your key. Open Settings to change it.', limit: 'Google\'s free limit is used up for now. Try again in a minute, or tomorrow.' }[e.message] || 'The photo finder is not answering. Try again in a minute.'); return false; }
   hush(); if (!o) { toast('The finder could not tell which comic this is. Try a straighter photo of the whole cover.'); return false; }
-  const more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year, upc: extra.upc };
+  const more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year, upc: extra.upc, tray: extra.tray };
   let { sure, list } = match(o); if (!sure && connected()) { await searchLive(o.name).catch(() => {}); ({ sure, list } = match(o)); }
   if (sure) await known(list[0], o.num, more, photo); else form({ series: o.name, num: o.num, pub: o.pub, book: o.num ? 0 : 1, ...more }, photo);
   toast(`This looks like ${o.name}${o.num ? ' #' + o.num : ''}. Check it before saving.`); return true;
@@ -420,20 +432,23 @@ async function still(c) {
 }
 
 /* ---------- actions ---------- */
+const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls });
 const A = {
+  ...M.act,
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newspub: v => { S.newsPub = v; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   delsale: async (_, [id, s]) => { const it = S.items.find(i => i.id === id); it.sales = it.sales.filter(x => x !== s); await db.putItem(it); track(); redraw(); toast('Sale deleted'); },
   remove: (_, o) => ask('Remove this comic?', `${o.series}${o.num ? ' #' + o.num : ''} will be deleted from this phone.`, 'Remove', async () => { await db.delItem(o.id); photos.delete(o.id); S.items = S.items.filter(i => i.id !== o.id); track(); closeAll(); render(true); toast('Comic removed'); }),
   tog: v => { S.col[v] = !S.col[v]; redraw(); }, pubf: v => { S.col.pub = S.col.pub === v ? '' : v; redraw(); }, decf: v => { S.col.dec = S.col.dec === +v ? 0 : +v; redraw(); }, charf: v => { const c = S.col.chars; S.col.chars = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; redraw(); }, sortf: v => { S.col.sort = v; redraw(); },
   clearf: () => { Object.assign(S.col, { q: '', pub: '', dec: 0, chars: [], first: false, variant: false, key: false, graded: false, unpriced: false }); redraw(); },
-  look: v => { setPref('look', v); }, connect: () => connectSheet(), finder: () => finderSheet(), camon: camOn, shoot: () => { const v = $('#vid'); if (v?.videoWidth) still(grab(v, 1800)); },
+  look: v => { setPref('look', v); }, connect: () => connectSheet(), finder: () => finderSheet(), camon: camOn, fast: v => { S.fast = +v; kv.set('fast', S.fast); camOff(); cam.last = ''; render(true); }, shoot: () => { const v = $('#vid'); if (!v?.videoWidth) return; if (S.fast) { v.animate?.([{ opacity: .2 }, { opacity: 1 }], 250); M.fastPhoto(grab(v, 1920)); } else still(grab(v, 1800)); },
   sample, unsample: async () => { for (const i of S.items.filter(i => i.sample)) await db.delItem(i.id); S.items = S.items.filter(i => !i.sample); kv.set('hist', []); track(); render(true); toast('Sample comics removed'); },
-  wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. Save a backup first if you may want them back.`, 'Delete all', async () => { await db.clearAll(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
+  wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. Save a backup first if you may want them back.`, 'Delete all', async () => { await db.clearAll(); M.fromTray(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
   refresh: async () => { toast('Checking for updates'); const f = kv.get('news', null); if (f) { f.at = 0; kv.set('news', f); } await load(true); await checkVersion(); if (nextV) { offerUpdate.no = ''; go('home'); offerUpdate(); } else toast('Up to date'); },
-  backup: async () => { const text = JSON.stringify({ app: 'longbox', v: 1, at: new Date().toISOString(), items: S.items, photos: await db.allPhotos(), hist: kv.get('hist', []), upc: kv.get('upc', {}) }), name = `longbox-backup-${today()}.json`; const file = new File([text], name, { type: 'application/json' });
-    try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] }); const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); } catch (e) { if (e?.name !== 'AbortError') toast('Backup was not saved'); } },
+  backup: async () => { const text = JSON.stringify({ app: 'longbox', v: 1, at: new Date().toISOString(), items: S.items, photos: Object.fromEntries(Object.entries(await db.allPhotos()).filter(([k]) => !k.startsWith('tray-'))), hist: kv.get('hist', []), upc: kv.get('upc', {}), wish: kv.get('wish', []), boxes: M.boxNames(), badges: kv.get('badges', []) }), name = `longbox-backup-${today()}.json`; const file = new File([text], name, { type: 'application/json' });
+    try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return saved(); } const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); saved(); } catch (e) { if (e?.name !== 'AbortError') toast('Backup was not saved'); } },
 };
+const saved = () => { kv.set('backupAt', Date.now()); render(true); toast('Backup saved'); setTimeout(M.newBadges, 3000); };
 async function restore(f) {
   let j; try { j = JSON.parse(await f.text()); if (j.app !== 'longbox' || !Array.isArray(j.prices || j.items)) throw 0; } catch { return toast('That is not a Longbox backup'); }
   // A price file only changes the worth of comics that are still here. A worth the user set since then stays.
@@ -442,7 +457,7 @@ async function restore(f) {
     track(); render(true); return toast(n ? `${n} prices updated` : 'These prices are already in');
   }
   for (const i of j.items) if (i?.id && i.series) { const old = j.merge && S.items.find(x => x.id === i.id); await db.putItem({ ...i, sales: Array.isArray(i.sales) ? i.sales : [], ...(old ? { ...old, worth: old.worth || i.worth, key: i.key, notes: i.notes.startsWith(old.notes || '') ? i.notes : old.notes } : {}) }); } for (const [k, v] of Object.entries(j.photos || {})) if (/^data:image/.test(v)) await db.putPhoto(k, v);
-  if (j.hist?.length && !kv.get('hist', []).length) kv.set('hist', j.hist); kv.set('upc', { ...j.upc, ...kv.get('upc', {}) }); await loadMine(); render(true); toast(`${j.items.length} comics restored`);
+  if (j.hist?.length && !kv.get('hist', []).length) kv.set('hist', j.hist); kv.set('upc', { ...j.upc, ...kv.get('upc', {}) }); if (j.wish?.length && !kv.get('wish', []).length) kv.set('wish', j.wish); kv.set('boxes', [...new Set([...kv.get('boxes', []), ...(j.boxes || [])])]); if (!j.merge) kv.set('backupAt', Math.max(kv.get('backupAt', 0), Date.parse(j.at) || 0)); await loadMine(); render(true); toast(`${j.items.length} comics restored`);
 }
 function setPref(k, v) { S.set[k] = v; kv.set('set', S.set); document.documentElement.dataset.look = S.set.look; $('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--hero').trim(); render(true); }
 
@@ -451,7 +466,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; const { act, v, ref: r } = b.dataset;
   const top = [...stack].reverse().find(s => s.act?.[act] && s.el.contains(b)); (top ? top.act[act] : A[act])?.(v, r && reg.get(r));
 });
-document.addEventListener('change', async e => { const t = e.target; if (t.dataset.set) setPref(t.dataset.set, t.dataset.set === 'cols' ? +t.value : t.value); if (t.id === 'restore' && t.files[0]) restore(t.files[0]); if (t.id === 'pfile' && t.files[0]) { try { still(grab(await createImageBitmap(t.files[0], { imageOrientation: 'from-image' }), 3200)); } catch { toast('That picture could not be opened'); } t.value = ''; } });
+document.addEventListener('change', async e => { const t = e.target; if (t.dataset.set) setPref(t.dataset.set, t.dataset.set === 'cols' ? +t.value : t.value); if (t.id === 'restore' && t.files[0]) restore(t.files[0]); if (t.id === 'pfile' && t.files[0] && S.fast) { for (const f of [...t.files]) { try { await M.fastPhoto(grab(await createImageBitmap(f, { imageOrientation: 'from-image' }), 3200)); } catch { toast('One picture could not be opened'); } } t.value = ''; } else if (t.id === 'pfile' && t.files[0]) { try { still(grab(await createImageBitmap(t.files[0], { imageOrientation: 'from-image' }), 3200)); } catch { toast('That picture could not be opened'); } t.value = ''; } });
 document.addEventListener('input', e => { if (e.target.id === 'colq') { S.col.q = e.target.value; $('#colgrid').innerHTML = gridHTML(); } });
 document.addEventListener('load', e => { if (e.target.tagName === 'IMG') e.target.naturalWidth > 2 ? e.target.classList.add('ok') : e.target.remove(); }, true);
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
@@ -493,6 +508,7 @@ async function loadMine() { try { S.items = await db.allItems(); Object.entries(
 async function load() {
   load.at = Date.now();
   const tick = () => { if (!stack.length && document.activeElement?.id !== 'colq') render(true); };
+  local('keys.json', { rows: [] }).then(j => { M.setKeys(j.rows); tick(); });
   await Promise.all([rates().then(r => { S.fx = r; }), local('new.json', { issues: [] }).then(j => { S.fresh = { ...j, issues: j.issues.map(i => ({ ...i, cid: i.id, id: undefined, year: +(i.date || '').slice(0, 4) })) }; }), local('catalog.json', { series: [] }).then(j => { S.catalog = { ...j, series: j.series.filter(s => s.name && s.count) }; rebuild(); }), local('grails.json', {}).then(j => { S.grails = j; }), local('vault-covers.json', {}).then(j => { S.vaultImg = j; })].map(p => p.then(tick)));
   if (await fill(S.items).catch(() => 0)) tick();
   S.news = await news(); S.ready = true; tick(); track();
@@ -500,7 +516,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); render(); await load();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v18';
+const VERSION = 'longbox-v19';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
