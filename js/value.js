@@ -10,6 +10,11 @@ export function guess(i) {
 }
 // In order: what the user set or looked up, then sales of the same grade, then a rough guess
 export function valueOf(item, known = false) {
+  if (item.mine?.usd > 0) return { kind: 'set', own: 1, ...item.mine };
+  return appValue(item, known);
+}
+// What the app itself says, even when the user has set another price
+export function appValue(item, known = false) {
   const w = item.worth; if (w?.usd > 0 && !w.rough) return { kind: 'set', ...w };
   const same = [...(item.sales || [])].sort(byDate).filter(s => gradeKey(s.grade) === gradeKey(item.grade)).slice(0, 3);
   if (same.length) return { usd: same.reduce((t, s) => t + s.usd, 0) / same.length, kind: 'sales', n: same.length, src: same[0].venue, date: same[0].date };

@@ -86,6 +86,8 @@ export function withNumber(num, pub, text = '') {
 }
 export const sameName = name => { const q = squash(name).replace(/^the(?=.{3})/, ''); return all.filter(s => s.q === q).sort((a, b) => b.year - a.year); };
 export function resolve(name, year) { const q = squash(name).replace(/^the(?=.{3})/, ''), c = all.filter(s => s.q === q && (!year || s.year <= year && (s.end || s.year + (s.count || 1) / 6 + 2) >= year)); return c.sort((a, b) => year ? b.year - a.year || (b.count || 0) - (a.count || 0) : (b.count || 0) - (a.count || 0))[0]; }
+// The only series with this name in the whole library, whatever year was typed
+export const onlyOne = (name, num) => { const l = sameName(name).filter(s => canHave(s, num)); return l.length === 1 ? l[0] : null; };
 
 /* ---- issues and stories ---- */
 const mem = new Map();
@@ -133,6 +135,6 @@ export async function seriesInfo(d) {
   try { const r = (await cv('volume/4050-' + d.vol, { field_list: 'id,deck,description,characters,people' })).results, top = (l, k) => (l || []).sort((a, b) => b.count - a.count).slice(0, k).map(x => x.name); d.info = { about: text(r.description || r.deck, 520), chars: top(r.characters, 12), people: top(r.people, 6) }; await cachePut('i' + d.vol, d.info).catch(() => {}); return d.info; } catch { return null; }
 }
 export async function issueInfo(cid) {
-  const c = await cacheGet('d' + cid).catch(() => null); if (c) return c; if (!connected()) return null;
-  try { const r = (await cv('issue/4000-' + cid, { field_list: 'id,name,deck,description,character_credits,person_credits,story_arc_credits,cover_date,store_date' })).results, d = { name: r.name || '', about: text(r.deck || r.description, 420), chars: (r.character_credits || []).slice(0, 14).map(x => x.name), by: (r.person_credits || []).filter(p => /writer|artist|penc|cover|ink/i.test(p.role)).slice(0, 8).map(p => [p.name, p.role]), arcs: (r.story_arc_credits || []).slice(0, 3).map(a => a.name) }; await cachePut('d' + cid, d).catch(() => {}); return d; } catch { return null; }
+  const c = await cacheGet('e' + cid).catch(() => null); if (c) return c; if (!connected()) return await cacheGet('d' + cid).catch(() => null);
+  try { const r = (await cv('issue/4000-' + cid, { field_list: 'id,name,deck,description,character_credits,team_credits,person_credits,story_arc_credits,cover_date,store_date' })).results, d = { name: r.name || '', about: text(r.deck || r.description, 420), full: 1, chars: (r.character_credits || []).slice(0, 250).map(x => x.name), teams: (r.team_credits || []).slice(0, 40).map(x => x.name), by: (r.person_credits || []).filter(p => /writer|artist|penc|cover|ink/i.test(p.role)).slice(0, 8).map(p => [p.name, p.role]), arcs: (r.story_arc_credits || []).slice(0, 3).map(a => a.name) }; await cachePut('e' + cid, d).catch(() => {}); return d; } catch { return null; }
 }

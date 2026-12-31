@@ -225,3 +225,6 @@ textarea{min-height:110px;resize:vertical}
 .lnote{display:flex;gap:12px;align-items:center;margin-bottom:14px;font-weight:600}.lnote img{width:96px;height:128px;object-fit:cover;border:3px solid #16130f;outline:1.5px solid var(--line);flex:none}
 #traybar:not([hidden])+.cam{max-height:calc(58dvh - 104px)}
 #traybar:not([hidden])+.cam .frame{inset:6% 17% 62px}.pbar .btn:not(.alt){background:#ffd21f;color:#16130f}
+/* version 20 */
+.cv img.was{transition:none}.appsays{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1.5px solid currentColor;margin-top:12px;padding-top:10px}.appsays .mini{background:#16130f;color:#fff}.check{margin-top:18px}.yrs{margin-top:10px;padding-left:12px;border-left:3px solid var(--act)}
+.two.stick{bottom:calc(-28px - env(safe-area-inset-bottom));margin:20px -16px calc(-28px - env(safe-area-inset-bottom))!important;padding:26px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--sheet) 24px)}label.search{margin-top:8px}
