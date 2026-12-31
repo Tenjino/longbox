@@ -615,7 +615,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v25';
+const VERSION = 'longbox-v26';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

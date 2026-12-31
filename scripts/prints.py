@@ -6,32 +6,37 @@ usage: prints.py plan <folders.json> <parts>        which covers have no fingerp
        prints.py join                               adds them to the store and packs everything for the phone
 Folders: main (this repo), covers, store (branch eyes-vec), models (branch eyes-models), pack (branch eyes-pack)
 """
-import json, glob, gzip, hashlib, io, os, random, sys, time, urllib.request, concurrent.futures as cf
+import json, glob, gzip, hashlib, io, os, random, re, sys, time, urllib.request, concurrent.futures as cf
 import numpy as np
 BASE = 'https://comicvine.gamespot.com/a/uploads/'
 MOST = int(os.environ.get('MOST', 170000))  # in one run
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-9)
 
+BOOK = re.compile(r'^(hc|sc|gn|ogn|volume|vol\.?|book|collected)\b|\b(tpb|trade paperback|hardcover|softcover|omnibus|graphic novel|collected edition)\b', re.I)
+BOOKS = re.compile(r'\b(omnibus|epic collection|masterworks|compendium|tpb|deluxe edition|the complete|complete collection|modern era|treasury|digest|trade paperback|collected)\b', re.I)
+
 def wanted():
-    """Every cover: key -> [issue id, series slug, number, year, picture, variant number]"""
+    """Every cover: key -> [issue id, series slug, number, year, picture, variant number, is it a collected book]"""
     w = {}
     slug = {}
     for f in sorted(glob.glob('main/data/series/*.json')):
         d = json.load(open(f)); s = os.path.basename(f)[:-5]
         for x in d['issues']:
-            if x[4]: w.setdefault(f'm{x[0]}', [x[0], s, x[1], int((x[3] or '0')[:4] or 0), x[4].split('/', 1)[1], 0])
-            slug.setdefault(x[0], [s, x[1], int((x[3] or '0')[:4] or 0)])
+            book = int(bool(BOOK.search(x[2] or '') or BOOKS.search(d.get('name') or '')))
+            if x[4]: w.setdefault(f'm{x[0]}', [x[0], s, x[1], int((x[3] or '0')[:4] or 0), x[4].split('/', 1)[1], 0, book])
+            slug.setdefault(x[0], [s, x[1], int((x[3] or '0')[:4] or 0), book])
     for f in glob.glob('covers/more/*.json'):
         for vol, d in json.load(open(f)).items():
             for x in d['i']:
                 y = int((x[3] or '0')[:4] or 0) or d['y']
-                if x[4]: w.setdefault(f'm{x[0]}', [x[0], 'v' + vol, x[1], y, x[4], 0])
-                slug.setdefault(x[0], ['v' + vol, x[1], y])
+                book = int(bool(BOOK.search(x[2] or '') or BOOKS.search(d['n'])))
+                if x[4]: w.setdefault(f'm{x[0]}', [x[0], 'v' + vol, x[1], y, x[4], 0, book])
+                slug.setdefault(x[0], ['v' + vol, x[1], y, book])
     for f in glob.glob('covers/var/*.json'):
         for i, l in json.load(open(f)).items():
             s = slug.get(int(i))
             if s: 
-                for n, u in enumerate(l): w[u] = [int(i), *s, u, n + 1]
+                for n, u in enumerate(l): w[u] = [int(i), *s[:3], u, n + 1, s[3]]
     return w
 
 def store():
@@ -53,9 +58,11 @@ if sys.argv[1] == 'part':
     def get(r):
         for a in range(3):
             try:
-                b = urllib.request.urlopen(urllib.request.Request(BASE + 'scale_avatar/' + urllib.request.quote(urllib.request.unquote(r[1])), headers={'User-Agent': 'Longbox personal comic app (github.com/Tenjino/longbox)'}), timeout=30).read()
+                b = urllib.request.urlopen(urllib.request.Request(BASE + ('scale_avatar/' if r[0][0] == 'm' else 'scale_medium/') +  # gallery pictures have no small size
+                     urllib.request.quote(urllib.request.unquote(r[1])), headers={'User-Agent': 'Longbox personal comic app (github.com/Tenjino/longbox)'}), timeout=30).read()
                 im = Image.open(io.BytesIO(b)).convert('RGB'); q = im.width / im.height
                 if im.width < 40 or not .5 < q < (.85 if r[0][0] != 'm' else 3): return 0  # a spread, a page or an icon, not a cover
+                if im.height > 200: im = im.resize((max(40, round(160 * q)), 160), Image.LANCZOS)  # all as small as the main covers
                 return (np.asarray(im.resize((224, 224), Image.BICUBIC), np.float32).transpose(2, 0, 1) / 255 - M) / D
             except Exception as e:
                 if '404' in str(e) or '403' in str(e): return 0
@@ -83,7 +90,7 @@ if sys.argv[1] == 'join':
     # for the phone
     z = np.load('store/proj.npz'); W, mu, sh = [z[k].astype(np.float32) for k in ('W', 'mu', 'sh')]; I = [w[K[i]] for i in keep]; Q = V[keep]
     sl = sorted({i[1] for i in I}); sx = {s: n for n, s in enumerate(sl)}
-    ids = json.dumps({'c': [i[0] for i in I], 's': [sx[i[1]] for i in I], 'n': [i[2] for i in I], 'y': [i[3] for i in I], 'v': [i[5] for i in I], 'slugs': sl}, separators=(',', ':')).encode()
+    ids = json.dumps({'c': [i[0] for i in I], 's': [sx[i[1]] for i in I], 'n': [i[2] for i in I], 'y': [i[3] for i in I], 'v': [i[5] for i in I], 'b': [i[6] for i in I], 'slugs': sl}, separators=(',', ':')).encode()
     head = (mu + sh).tobytes() + W.T.astype(np.float32).tobytes(); step = 90_000_000 // 128; files = []
     for f in glob.glob('pack/vec-*') + glob.glob('pack/ids-*'): os.remove(f)
     def put(a, b, x): nm = f'{a}-{hashlib.sha256(x).hexdigest()[:8]}.{b}'; open('pack/' + nm, 'wb').write(x); files.append(nm); return nm

@@ -73,7 +73,7 @@ export function live(x) {
         const p = t.p, sig = `${t.state}|${t.cid || t.own || ''}|${p?.usd ?? ''}|${top1}`; if (e.sig === sig) continue; const first = !e.known; e.sig = sig;
         const known = !!p; e.known = known; e.className = `ltag ${!known ? t.state === 'unknown' ? 'who' : 'wait' : top1 ? 'top' : p.mine ? 'mine' : ''}${known && first ? ' pop' : ''}`;
         e.dataset.act = known ? 'ltap' : t.state === 'unknown' ? 'lask' : ''; e.dataset.v = t.id;
-        e.innerHTML = `<span>${!known ? t.state === 'unknown' ? '<b>?</b>' : '<i></i>' : `<b>${p.usd != null ? (p.rough ? '~' : '') + money(p.usd) + (p.maybe ? '?' : '') : 'Check'}</b><small>${p.maybe ? 'If it is the old print' : esc(`${p.it.series.replace(/^The /, '')} #${p.it.num}`)}</small>${p.key ? '<em>KEY</em>' : ''}`}</span>`;
+        e.innerHTML = `<span>${!known ? t.state === 'unknown' ? '<b>?</b>' : '<i></i>' : `<b>${p.usd != null ? (p.rough ? '~' : '') + money(p.usd) + (p.maybe ? '?' : '') : 'Check'}</b><small>${p.maybe ? 'If it is the old print' : t.book && !p.mine ? 'A book with this cover' : esc(`${p.it.series.replace(/^The /, '')} #${p.it.num}`)}</small>${p.key ? '<em>KEY</em>' : ''}`}</span>`;
         e.setAttribute('aria-label', known ? `${top1 ? 'Most expensive: ' : ''}${p.it.series} ${p.it.num}` : 'Not known yet');
       }
       // A comic that is lost for a moment keeps its tag for a moment
@@ -85,7 +85,7 @@ export function live(x) {
     function words(n) {
       if (blocked) return; const got = view.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.maybe ? 0 : t.p.usd || 0), 0), hot = view.find(t => t.id === best);
       if (ready) { top.innerHTML = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}${hot ? `<small>Top: ${esc(hot.p.it.series)} #${esc(hot.p.it.num)}</small>` : ''}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + money(s) : ''; }
-      const add = $('[data-act=alladd]', root), fresh = got.filter(t => !t.p.mine && t.state === 'sure').length; add.hidden = !fresh; add.textContent = `Add ${fresh}`;
+      const add = $('[data-act=alladd]', root), fresh = got.filter(t => !t.p.mine && !t.book && t.state === 'sure').length; add.hidden = !fresh; add.textContent = `Add ${fresh}`;
       const rest = $('[data-act=lrest]', root), left = n - got.length; rest.hidden = !frozen || !left; rest.disabled = asking; rest.textContent = asking ? 'Asking' : left === 1 ? 'Name the last one' : `Name ${left} more`;
     }
     // A tiny grey copy of every camera picture is enough to know how the phone moved
@@ -140,7 +140,7 @@ export function live(x) {
       ltap: async id => { const t = list.find(t => t.id === +id); if (!t?.p) return; const s = x.bySlug(t.p.it.ss); const it = t.p.it, o = t.p.mine || !s ? it : { ...await x.details(s, it.num, it.variant ? { variant: it.variant } : {}), cid: it.cid }; if (it.vn && !t.p.mine) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) { o.main = o.img; o.img = u; } } openIssue(o); },
       lask: id => { if (!frozen) m.act.freeze(); ask(list.filter(t => t.id === +id)); },
       lrest: () => ask(view.filter(t => !t.p)),
-      alladd: async () => { const l = view.filter(t => t.p && !t.p.mine && t.state === 'sure').map(t => t.p.it); for (const it of l) if (it.vn) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) it.img = u; } x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
+      alladd: async () => { const l = view.filter(t => t.p && !t.p.mine && !t.book && t.state === 'sure').map(t => t.p.it); for (const it of l) if (it.vn) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) it.img = u; } x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
     };
     (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); } catch { blocked = true; state(); } vid.requestVideoFrameCallback?.(onPic); tick(); })();
   }

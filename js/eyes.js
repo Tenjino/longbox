@@ -45,10 +45,13 @@ async function print(img, b, cut, turn) {
 const like = (i, j) => { let s = 0; for (let d = 0; d < DIM; d++) s += vec[i * DIM + d] * vec[j * DIM + d]; return s / SC / SC; };
 function nearest(v) {
   const top = []; let low = -9; for (let i = 0, o = 0; i < N; i++, o += DIM) { let s = 0; for (let d = 0; d < DIM; d += 4) s += v[d] * vec[o + d] + v[d + 1] * vec[o + d + 1] + v[d + 2] * vec[o + d + 2] + v[d + 3] * vec[o + d + 3]; if (s > low) { top.push([s, i]); if (top.length > 90) { top.sort((a, b) => b[0] - a[0]); top.length = 45; low = top[44][0]; } } }
-  top.sort((a, b) => b[0] - a[0]); const w = top[0][1], rest = top.slice(1).filter(t => ids.c[t[1]] !== ids.c[w]), twin = rest.filter(t => like(t[1], w) > .8), other = rest.find(t => !twin.includes(t));
-  let r = { s: top[0][0] / SC, s2: (other?.[0] || 0) / SC, i: w, twins: twin.map(t => t[1]) }; for (const o of own) { let s = 0; for (let d = 0; d < DIM; d++) s += v[d] * o.v[d]; if (s > r.s) r = { s, s2: r.own ? r.s : ids.c[r.i] === o.cid ? r.s2 : r.s, own: o.id, twins: [] }; else if (s > r.s2 && !(r.own ? r.own === o.id : ids.c[r.i] === o.cid)) r.s2 = s; } return r;
+  top.sort((a, b) => b[0] - a[0]);
+  // Collected books often borrow the drawing of a single issue. The single issue wins, unless the book fits much better.
+  const isBook = t => ids.b?.[t[1]], one = isBook(top[0]) ? top.find(t => !isBook(t)) : null; if (one && one[0] > top[0][0] - .12 * SC) { const keep = top.filter(t => !isBook(t)); top.length = 0; top.push(...keep); }
+  const w = top[0][1], rest = top.slice(1).filter(t => ids.c[t[1]] !== ids.c[w]), twin = rest.filter(t => like(t[1], w) > .8), other = rest.find(t => !twin.includes(t) && (isBook(top[0]) || !isBook(t)));
+  let r = { book: isBook(top[0]) ? 1 : 0, s: top[0][0] / SC, s2: (other?.[0] || 0) / SC, i: w, twins: twin.map(t => t[1]) }; for (const o of own) { let s = 0; for (let d = 0; d < DIM; d++) s += v[d] * o.v[d]; if (s > r.s) r = { s, s2: r.own ? r.s : ids.c[r.i] === o.cid ? r.s2 : r.s, own: o.id, twins: [] }; else if (s > r.s2 && !(r.own ? r.own === o.id : ids.c[r.i] === o.cid)) r.s2 = s; } return r;
 }
-const who = r => r.own ? { own: r.own } : { cid: ids.c[r.i], slug: slugs[ids.s[r.i]], num: ids.n[r.i], year: ids.y[r.i], v: ids.v?.[r.i] || 0, twins: r.twins.map(i => ({ cid: ids.c[i], slug: slugs[ids.s[i]], num: ids.n[i], year: ids.y[i] })) };
+const who = r => r.own ? { own: r.own } : { cid: ids.c[r.i], slug: slugs[ids.s[r.i]], num: ids.n[r.i], year: ids.y[r.i], v: ids.v?.[r.i] || 0, book: r.book, twins: r.twins.map(i => ({ cid: ids.c[i], slug: slugs[ids.s[i]], num: ids.n[i], year: ids.y[i] })) };
 let tracks = [], gone = [], next = 1, looks = 0, since = 0, moved = 0, was = false;
 // Every look at a comic counts. The looks are averaged per way of cutting it out, which is far more reliable than one look (tested on 3,000 practice photos).
 const judge = (r, n, cutOff, down) => { const m = r.s - r.s2; return (r.own ? r.s >= .58 && m >= .14 : cutOff || down ? r.s >= .56 && m >= .14 : r.s >= .45 && m >= (n > 1 ? .075 : .085) || n > 1 && r.s >= .48 && m >= .065) ? 'sure' : ''; };
