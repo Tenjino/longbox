@@ -44,12 +44,12 @@ async function print(img, b, cut, turn) {
 // The best covers for a fingerprint. s2 is the best one that is really a different cover: reprints with the same drawing do not count as rivals.
 const like = (i, j) => { let s = 0; for (let d = 0; d < DIM; d++) s += vec[i * DIM + d] * vec[j * DIM + d]; return s / SC / SC; };
 function nearest(v) {
-  const top = []; let low = -9; for (let i = 0, o = 0; i < N; i++, o += DIM) { let s = 0; for (let d = 0; d < DIM; d += 4) s += v[d] * vec[o + d] + v[d + 1] * vec[o + d + 1] + v[d + 2] * vec[o + d + 2] + v[d + 3] * vec[o + d + 3]; if (s > low) { top.push([s, i]); if (top.length > 16) { top.sort((a, b) => b[0] - a[0]); top.length = 8; low = top[7][0]; } } }
+  const top = []; let low = -9; for (let i = 0, o = 0; i < N; i++, o += DIM) { let s = 0; for (let d = 0; d < DIM; d += 4) s += v[d] * vec[o + d] + v[d + 1] * vec[o + d + 1] + v[d + 2] * vec[o + d + 2] + v[d + 3] * vec[o + d + 3]; if (s > low) { top.push([s, i]); if (top.length > 90) { top.sort((a, b) => b[0] - a[0]); top.length = 45; low = top[44][0]; } } }
   top.sort((a, b) => b[0] - a[0]); const w = top[0][1], rest = top.slice(1).filter(t => ids.c[t[1]] !== ids.c[w]), twin = rest.filter(t => like(t[1], w) > .8), other = rest.find(t => !twin.includes(t));
   let r = { s: top[0][0] / SC, s2: (other?.[0] || 0) / SC, i: w, twins: twin.map(t => t[1]) }; for (const o of own) { let s = 0; for (let d = 0; d < DIM; d++) s += v[d] * o.v[d]; if (s > r.s) r = { s, s2: r.own ? r.s : ids.c[r.i] === o.cid ? r.s2 : r.s, own: o.id, twins: [] }; else if (s > r.s2 && !(r.own ? r.own === o.id : ids.c[r.i] === o.cid)) r.s2 = s; } return r;
 }
-const who = r => r.own ? { own: r.own } : { cid: ids.c[r.i], slug: slugs[ids.s[r.i]], num: ids.n[r.i], year: ids.y[r.i], twins: r.twins.map(i => ({ cid: ids.c[i], slug: slugs[ids.s[i]], num: ids.n[i], year: ids.y[i] })) };
-let tracks = [], next = 1, looks = 0, since = 0, moved = 0, was = false;
+const who = r => r.own ? { own: r.own } : { cid: ids.c[r.i], slug: slugs[ids.s[r.i]], num: ids.n[r.i], year: ids.y[r.i], v: ids.v?.[r.i] || 0, twins: r.twins.map(i => ({ cid: ids.c[i], slug: slugs[ids.s[i]], num: ids.n[i], year: ids.y[i] })) };
+let tracks = [], gone = [], next = 1, looks = 0, since = 0, moved = 0, was = false;
 // Every look at a comic counts. The looks are averaged per way of cutting it out, which is far more reliable than one look (tested on 3,000 practice photos).
 const judge = (r, n, cutOff, down) => { const m = r.s - r.s2; return (r.own ? r.s >= .58 && m >= .14 : cutOff || down ? r.s >= .56 && m >= .14 : r.s >= .45 && m >= (n > 1 ? .075 : .085) || n > 1 && r.s >= .48 && m >= .065) ? 'sure' : ''; };
 const WAYS = [['up', 0, 0], ['up', 1, 0], ['left', 0, -.1], ['right', 0, .1], ['slab', 3, 0], ['up', 2, 0], ['left', 1, -.1], ['right', 1, .1], ['slab', 4, 0], ['down', 0, 2]], SIDE = [['l', 0, 3], ['r', 0, 1], ['l', 1, 3], ['r', 1, 1], ['l', 2, 3], ['r', 2, 1]];
@@ -65,15 +65,41 @@ async function study(m) {
   g.n++; for (let d = 0; d < DIM; d++) g.v[d] += v[d]; const r = nearest(g.v.map(x => x / g.n)); t.tries++; const st = judge(r, g.n, 0, way === 'down'), rank = x => +(x === 'sure'); if (t.way === way || !t.best || rank(st) > rank(t.st) || rank(st) === rank(t.st) && r.s - r.s2 > t.best.s - t.best.s2) { t.best = r; t.st = st; t.way = way; t.n = g.n; }
   tell();
 }
-async function look(img, W, H, dx, dy, still) {
-  const t0 = performance.now(); moved += Math.hypot(dx, dy); const skip = looks++ && tracks.length && (still ? since > 0 : since > 0 && since < 3 && moved < W * .025) && was === still; was = still; since = skip ? since + 1 : 1; if (!skip) moved = 0;
-  const boxes = skip ? [] : await find(img, W, H), t1 = performance.now(); if (skip) for (const t of tracks) if (t.hit) t.raw = [t.raw[0] + dx, t.raw[1] + dy, t.raw[2] + dx, t.raw[3] + dy];
-  for (const t of tracks) { t.b = [t.b[0] + dx, t.b[1] + dy, t.b[2] + dx, t.b[3] + dy]; if (!skip) t.hit = 0; }
-  for (const b of boxes) { let best = null, v = .3; for (const t of tracks) if (!t.hit) { const s = iou(t.b, b); if (s > v || (!best && s > .15 && !t.lost && boxes.length < 4)) { v = s; best = t; } } if (best) { best.raw = b; best.b = still ? b.slice(0, 4) : best.b.map((x, i) => x * .3 + b[i] * .7); best.hit = 1; best.seen++; best.lost = 0; } else tracks.push({ id: next++, raw: b, b: b.slice(0, 4), hit: 1, seen: 1, lost: 0, sent: 0, at: 0, wait: 0, res: null }); }
-  if (!skip) for (const t of tracks) if (!t.hit) t.lost++; tracks = tracks.filter(t => t.lost < 3);
-  // One comic, one tag: an old box that sits on a fresh one goes away, and what it already knew moves over
-  const mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], on = (a, b) => { const [x, y] = mid(a); return x > b[0] + (b[2] - b[0]) * .15 && x < b[2] - (b[2] - b[0]) * .15 && y > b[1] + (b[3] - b[1]) * .15 && y < b[3] - (b[3] - b[1]) * .15; };
-  tracks = tracks.filter(t => { if (t.hit) return true; const f = tracks.find(k => k.hit && (iou(k.b, t.b) > .3 || on(k.b, t.b) && on(t.b, k.b))); if (f && t.res?.state === 'sure' && f.res?.state !== 'sure') { f.id = t.id; f.res = t.res; f.sent = t.sent; f.at = t.at; f.wait = t.wait; } return !f; });
+const unit = v => { let m = 0; for (const x of v) m += x; m /= v.length; let n = 0; const o = v.map(x => { const d = x - m; n += d * d; return d; }); n = Math.sqrt(n) || 1; return o.map(x => x / n); }, dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+// A cover as 8 by 12 coloured dots: enough to tell the comics on one table apart. part: cut off by the edge of the picture.
+const dots = new OffscreenCanvas(8, 12 * 64), dx2 = dots.getContext('2d', { willReadFrequently: true });
+function faces(img, boxes, W, H) {
+  dx2.imageSmoothingQuality = 'high'; const l = boxes.slice(0, 64); l.forEach((b, n) => { const w = b[2] - b[0], h = b[3] - b[1]; dx2.drawImage(img, b[0] + w * .1, b[1] + h * .1, w * .8, h * .8, 0, n * 12, 8, 12); });
+  const d = l.length ? dx2.getImageData(0, 0, 8, l.length * 12).data : []; return boxes.map((b, n) => { const f = []; if (n < 64) for (let i = n * 96; i < n * 96 + 96; i++) f.push(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); return { f: unit(f), part: n > 63 || b[0] < W * .012 || b[1] < H * .012 || b[2] > W * .988 || b[3] > H * .988 }; });
+}
+// Half a comic at the edge of the picture: work out where the rest of it is, from the usual shape of a comic, so its tag does not sit on the wrong spot
+function whole(b, W, H) {
+  let [x0, y0, x1, y1] = b; const w = x1 - x0, h = y1 - y0, L = x0 < W * .012, R = x1 > W * .988, T = y0 < H * .012, B = y1 > H * .988, A = .67;
+  if ((L || R) && !(L && R) && !(T || B) && w < h * A) { if (L) x0 = x1 - h * A; else x1 = x0 + h * A; } else if ((T || B) && !(T && B) && !(L || R) && h < w / A) { if (T) y0 = y1 - w / A; else y1 = y0 + w / A; }
+  return [x0, y0, x1, y1];
+}
+async function look(img, W, H, mv, still, jump) {
+  const dx = mv[2] + (mv[0] - 1) * W / 2 - mv[1] * H / 2, dy = mv[3] + (mv[0] - 1) * H / 2 + mv[1] * W / 2, shift = b => { const x = (b[0] + b[2]) / 2, y = (b[1] + b[3]) / 2, z = Math.hypot(mv[0], mv[1]), w = (b[2] - b[0]) * z / 2, h = (b[3] - b[1]) * z / 2, X = mv[0] * x - mv[1] * y + mv[2], Y = mv[1] * x + mv[0] * y + mv[3]; return [X - w, Y - h, X + w, Y + h]; };
+  const t0 = performance.now(); moved += Math.hypot(dx, dy) + Math.abs(Math.hypot(mv[0], mv[1]) - 1) * W; const skip = looks++ && tracks.length && (still ? since > 0 : since > 0 && since < 3 && moved < W * .025 && !jump) && was === still; was = still; since = skip ? since + 1 : 1; if (!skip) moved = 0;
+  const boxes = skip ? [] : await find(img, W, H), t1 = performance.now(); if (skip) for (const t of tracks) if (t.hit) t.raw = shift(t.raw);
+  for (const t of tracks) { t.b = shift(t.b); if (!skip) t.hit = 0; }
+  if (!skip) {
+    // Which box is which comic? The place says one half, the colours of the cover the other half. So a name never slides to the comic next door.
+    const seen = faces(img, boxes, W, H), full = boxes.map(b => whole(b, W, H)), pairs = [], nowAt = performance.now();
+    boxes.forEach((b, n) => { for (const t of tracks) { const p = jump ? 0 : Math.max(iou(t.b, b), iou(t.b, full[n])), like = seen[n].part || !t.face ? .65 : dot(t.face, seen[n].f); if (p > .2 && like > .58) pairs.push([p + like, t, n]); } }); pairs.sort((a, b) => b[0] - a[0]);
+    const taken = new Set(), put = (t, n) => { const b = full[n], s = seen[n]; taken.add(n); t.b = still || jump || !t.hits || s.part || t.part ? b : t.b.map((x, i) => x * .3 + b[i] * .7); t.part = s.part; t.raw = boxes[n]; t.hit = 1; t.lost = 0; t.hits = (t.hits || 0) + 1; if (!s.part) t.face = t.face ? unit(t.face.map((x, i) => x * .5 + s.f[i] * .5)) : s.f; };
+    for (const [, t, n] of pairs) if (!t.hit && !taken.has(n)) put(t, n);
+    // Not where it should be, but it looks just like a comic that was here a moment ago: that one is back
+    boxes.forEach((b, n) => {
+      if (taken.has(n)) return; if (!seen[n].part) { const l = [...tracks.filter(t => !t.hit), ...gone].filter(t => t.face).map(t => [dot(t.face, seen[n].f), t]).sort((a, b) => b[0] - a[0]); if (l[0]?.[0] > .86 && l[0][0] - (l[1]?.[0] || 0) > .06) { const t = l[0][1]; if (gone.includes(t)) { gone = gone.filter(x => x !== t); t.wait = 0; tracks.push(t); } t.hits = 0; return put(t, n); } }
+      const t = { id: next++, sent: 0, at: 0, wait: 0, res: null }; tracks.push(t); put(t, n);
+    });
+    for (const t of tracks) if (!t.hit) { t.lost++; t.left = nowAt; }
+    // One comic, one tag: an old box that sits on a fresh one goes away
+    const mid = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], on = (a, b) => { const [x, y] = mid(a); return x > b[0] + (b[2] - b[0]) * .15 && x < b[2] - (b[2] - b[0]) * .15 && y > b[1] + (b[3] - b[1]) * .15 && y < b[3] - (b[3] - b[1]) * .15; };
+    const bye = tracks.filter(t => !t.hit && (jump || t.lost > 2 || tracks.some(k => k.hit && (iou(k.b, t.b) > .3 || on(k.b, t.b) && on(t.b, k.b)))));
+    tracks = tracks.filter(t => !bye.includes(t)); gone = [...gone, ...bye.filter(t => t.face && t.res)].filter(t => nowAt - t.left < 9e4).slice(-60);
+  }
   pic?.img.close?.(); pic = { img, W, H, still }; feed();
   post('seen', { still, ms: [Math.round(t1 - t0), named], W, H, list: tracks.filter(t => t.lost < (still ? 1 : 2)).map(t => ({ s: 0, s2: 0, ...t.res, state: t.res?.state || 'looking', id: t.id, b: t.b })) });
 }
@@ -96,7 +122,7 @@ function heard(m) {
 let busy = Promise.resolve();
 onmessage = e => { const m = e.data; busy = busy.then(async () => {
   try {
-    if (m.t === 'load') await load(m); else if (m.t === 'frame') { await look(m.img, m.W, m.H, m.dx || 0, m.dy || 0, m.still); } else if (m.t === 'clear') { tracks = []; looks = 0; out = 0; other.postMessage({ k: 'clear' }); }
+    if (m.t === 'load') await load(m); else if (m.t === 'frame') { await look(m.img, m.W, m.H, m.m || [1, 0, 0, 0], m.still, m.jump); } else if (m.t === 'clear') { tracks = []; gone = []; looks = 0; out = 0; other.postMessage({ k: 'clear' }); }
     // The user's own photos teach the camera covers that no library has, such as rare variants
     else if (m.t === 'own') { own = own.filter(o => o.id !== m.id); if (m.v) own.push(m); else { spare.push(async () => { try { const v = Array.from(await print(m.img, [0, 0, m.img.width, m.img.height], CUTS[2], 0)); own.push({ id: m.id, cid: m.cid, v }); post('print', { id: m.id, sig: m.sig, v }); m.img.close(); } catch { /* a picture that can't be read */ } }); pump(); } }
   } catch (x) { post('fail', { what: m.t, why: String(x?.message || x).slice(0, 200) }); }

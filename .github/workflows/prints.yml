@@ -1,0 +1,57 @@
+name: Teach the camera
+# Turns new covers into fingerprints, so the live camera recognizes them. Starts after every round of collecting, and once a week.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 2'
+permissions: { contents: write, actions: write }
+concurrency: { group: prints, cancel-in-progress: false }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { n: '${{ steps.p.outputs.n }}', left: '${{ steps.p.outputs.left }}' }
+    steps:
+      - &main { uses: actions/checkout@v4, with: { ref: main, path: main } }
+      - &covers { uses: actions/checkout@v4, with: { ref: covers, path: covers } }
+      - &store { uses: actions/checkout@v4, with: { ref: eyes-vec, path: store } }
+      - &py { uses: actions/setup-python@v5, with: { python-version: '3.12' } }
+      - id: p
+        run: pip install -q numpy && python main/scripts/prints.py plan
+      - uses: actions/upload-artifact@v4
+        with: { name: todo, path: todo.json }
+  part:
+    needs: plan
+    if: needs.plan.outputs.n > 200
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { k: [0, 1, 2, 3, 4, 5, 6, 7] } }
+    steps:
+      - *main
+      - *store
+      - { uses: actions/checkout@v4, with: { ref: eyes-models, path: models } }
+      - { uses: actions/download-artifact@v4, with: { name: todo } }
+      - *py
+      - run: pip install -q pillow numpy onnxruntime && python main/scripts/prints.py part ${{ matrix.k }} 8
+      - uses: actions/upload-artifact@v4
+        with: { name: 'part${{ matrix.k }}', path: out }
+  join:
+    needs: [plan, part]
+    if: ${{ !cancelled() && needs.plan.outputs.n > 200 }}
+    runs-on: ubuntu-latest
+    steps:
+      - *main
+      - *covers
+      - *store
+      - { uses: actions/checkout@v4, with: { ref: eyes-pack, path: pack } }
+      - { uses: actions/download-artifact@v4, with: { path: out, pattern: 'part*', merge-multiple: true } }
+      - *py
+      - run: pip install -q numpy && python main/scripts/prints.py join
+      - name: Save, publish, and go on if there is more
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for d in store:eyes-vec pack:eyes-pack; do
+            cd ${d%%:*}; git config user.name longbox-bot; git config user.email longbox-bot@users.noreply.github.com
+            git checkout -q --orphan new && git add -A && git commit -qm "Fingerprints for the live camera" && git push -q -f origin HEAD:${d##*:}; cd ..
+          done
+          gh workflow run update.yml -R ${{ github.repository }}
+          [ "${{ needs.plan.outputs.left }}" = 0 ] || gh workflow run prints.yml -R ${{ github.repository }}

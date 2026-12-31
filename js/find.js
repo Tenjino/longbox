@@ -91,11 +91,14 @@ export const onlyOne = (name, num) => { const l = sameName(name).filter(s => can
 
 /* ---- issues and stories ---- */
 const mem = new Map();
+// Every other cover this issue was sold with
+export const otherCovers = async cid => ((await local(`var/${cid % 1024}.json`, null))?.[cid] || []).map(u => IMG + 'scale_medium/' + u);
 export function seriesFile(k) { if (!mem.has(k)) mem.set(k, get(k).then(d => { if (!d) mem.delete(k); return d; })); return mem.get(k); }
 async function get(k) {
   if (!/^v\d+$/.test(k) || bySlug(k)?.at) { const d = await local(`series/${k}.json`, null); if (d) return d; }
   const me = bySlug(k); if (me && !me.vol && connected()) await adopt(me);
   const vol = +(/^v(\d+)$/.exec(k)?.[1] || me?.vol || 0), plain = () => numbers(+(me?.gid || /^g(\d+)$/.exec(k)?.[1] || 0), me); if (!vol) return plain();
+  const more = (await local(`more/${vol % 512}.json`, null))?.[vol]; if (more) return { name: more.n, year: more.y, vol, base: IMG + 'scale_medium/', issues: more.i };
   const old = await cacheGet('s' + vol).catch(() => null); if (old && (Date.now() - old.at < 7 * 864e5 || !connected())) return old;
   if (!connected()) return plain();
   try {

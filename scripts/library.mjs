@@ -7,7 +7,9 @@ const key = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''
 const cv = await J('data/index.json'), cat = (await J('data/catalog.json')).series, gcd = await J('data/gcd/series.json').catch(() => ({ pubs: [], rows: [] }));
 const pubs = [], pub = p => { const n = pubs.indexOf(p); return n < 0 ? pubs.push(p) - 1 : n; };
 const rows = cv.rows.map(r => [r[0], r[1], r[2], r[3], pub(PUB(cv.pubs[r[4]])), r[5] || '', 0, 0, 0]), have = new Set(rows.map(r => r[0]));
-for (const s of cat) if (s.vol && !have.has(s.vol)) rows.push([s.vol, s.name, s.year, s.count || 0, pub(PUB(s.pub)), '', 0, 0, 0]);
+for (const s of cat) if (s.vol && !have.has(s.vol) && have.add(s.vol)) rows.push([s.vol, s.name, s.year, s.count || 0, pub(PUB(s.pub)), '', 0, 0, 0]);
+// Series from smaller publishers, found while collecting covers
+for (const [id, v] of Object.entries((await J('covers/state.json').catch(() => ({}))).vols || {})) if (v && v[2] && !have.has(+id)) { have.add(+id); rows.push([+id, v[0], v[1], v[2], pub(PUB(v[3])), '', 0, 0, 0]); }
 const by = new Map(); for (const g of gcd.rows) { const k = key(g[1]); if (k) by.set(k, [...(by.get(k) || []), g]); }
 const taken = new Set();
 // Long runs choose first, so a one-shot reprint never takes the place of the main series

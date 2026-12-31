@@ -2,11 +2,12 @@ import { VAULT, TERMS, SERIES, CHAR_HINTS, ALSO, TEAMS, slug } from './data.js';
 import * as db from './store.js';
 import { valueOf, appValue, decade, worthLinks, parseSales, gradeKey, median } from './value.js';
 import { rates, news, local } from './api.js';
-import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, onlyOne, withNumber, canHave, fromCover, byBarcode, match, bySlug, connected, connect, disconnect, total as listed } from './find.js';
+import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, onlyOne, withNumber, canHave, fromCover, byBarcode, match, bySlug, connected, connect, disconnect, otherCovers, total as listed } from './find.js';
 import { readBarcode, liveReader, readCover, numberFrom } from './scan.js';
 import { finderOn, finderOff, finderConnect, identify, identifyMany } from './finder.js';
 import { more } from './more.js';
 import { live } from './live.js';
+import { ballpark } from './ballpark.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -239,19 +240,27 @@ function zoomView(o) {
   const up = e => { if (!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId); pts.delete(e.pointerId); if (e.type === 'pointerup' && !pts.size && moved < 12) { if (Date.now() - tap < 320) { tap = 0; to(s > 1.1 ? 1 : 2.6, p, true); } else tap = Date.now(); } };
   box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up); box.addEventListener('wheel', e => { e.preventDefault(); to(s * (e.deltaY < 0 ? 1.15 : .87), at(e)); }, { passive: false });
 }
+// A comic that nobody checked yet still gets a ballpark, clearly marked as one
+function guessLine(it) {
+  const b = ballpark(it, M.keyRow(it)); return b == null ? '' : `<p class="ball"><b class="num">~${money(b)}</b><span>My rough guess for a copy in average condition. It can be far off, so check a real sale before you buy or sell.</span></p>`;
+}
+const wraps = new Map(); // issue id: all its covers, the main one first
 function openIssue(o) {
   let it = o.sales && o.id ? o : owned(o) || o;
+  const strip = () => { const l = it.cid && wraps.get(it.cid); return l?.length > 1 ? `<section><h2>${l.length} covers</h2><p class="soft">${S.items.some(i => i.id === it.id) ? 'Tap the one you have.' : 'This issue was sold with different covers. Tap yours before you add it.'}</p><div class="wraps">${l.map((u, n) => `<button data-act="wrap" data-v="${n}" class="${u === it.img ? 'on' : ''}" aria-label="Cover ${n + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div></section>` : ''; };
   const m = sheet(() => {
     const live = S.items.find(i => i.id === it.id); if (live) it = live;
     const mine = !!live, g = grailFor(it), v = mine ? valueOf(it) : null, sales = [...((mine ? it.sales : g?.sales) || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    return `<div class="detail"><div>${imgOf(it) ? `<button class="zoomin" data-act="zoom" data-ref="${ref(it)}" aria-label="Look at the cover up close">${cover(it, `<i class="mag">${I('find')}</i>`)}</button>` : cover(it)}</div><div><h2 style="font-size:24px">${esc(it.series)}${nn(it)}</h2><p class="soft">${esc([it.pub, it.year].filter(Boolean).join(', '))}</p>${it.name ? `<p style="margin-top:6px">${esc(it.name)}</p>` : ''}${M.keyOf(it) ? `<p class="keyline">${burst('KEY', 'kl')}<span>${esc(M.keyOf(it))}</span></p>` : ''}${it.variant ? `<p class="small" style="margin-top:6px">Variant: ${esc(it.variant)}</p>` : ''}</div></div>
+    return `<div class="detail"><div>${imgOf(it) ? `<button class="zoomin" data-act="zoom" data-ref="${ref(it)}" aria-label="Look at the cover up close">${cover(it, `<i class="mag">${I('find')}</i>`)}</button>` : cover(it)}</div><div><h2 style="font-size:24px">${esc(it.series)}${nn(it)}</h2><p class="soft">${esc([it.pub, it.year].filter(Boolean).join(', '))}</p>${it.name ? `<p style="margin-top:6px">${esc(it.name)}</p>` : ''}${M.keyOf(it) ? `<p class="keyline">${burst('KEY', 'kl')}<span>${esc(M.keyOf(it))}</span></p>` : ''}${it.variant ? `<p class="small" style="margin-top:6px">${/^variant/i.test(it.variant) ? '' : 'Variant: '}${esc(it.variant)}</p>` : ''}</div></div>
     ${mine ? priceBox(it, v)
-      : `<div class="stackb"><button class="btn" data-act="own" data-ref="${ref(it)}">${I('plus')}Add to my collection</button>${M.wishBtn(it)}</div><section><h2>What it's worth</h2><div class="shops">${worthLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div></section>`}
+      : `<div class="stackb"><button class="btn" data-act="own" data-ref="${ref(it)}">${I('plus')}Add to my collection</button>${M.wishBtn(it)}</div><section><h2>What it's worth</h2>${guessLine(it)}<div class="shops">${worthLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div></section>`}
     ${sales.length ? `<section><h2>${mine ? 'Sales' : 'Sales on record'}</h2>${sales.map((s, n) => `<div class="sale ${mine && gradeKey(s.grade) !== gradeKey(it.grade) ? 'dim' : ''}"><span><b class="num">${money(s.usd)}</b> <span class="soft">${both(s.usd)}</span><br><span class="small">${esc(s.grade)}, ${safe(s.url) ? `<a href="${safe(s.url)}" target="_blank" rel="noopener">${esc(s.venue)}</a>` : esc(s.venue)}${s.date ? ', ' + day(s.date) : ''}</span></span>${mine ? `<button class="icon" data-act="delsale" data-ref="${ref([it.id, s])}" aria-label="Delete this sale">${I('bin')}</button>` : ''}</div>`).join('')}</section>` : ''}
+    ${strip()}
     ${story(it)}
     ${mine ? `<section><h2>Your copy</h2><div class="set"><span>Condition</span><b>${esc(it.grade || 'Raw')}</b></div>${it.cert ? `<div class="set"><span>CGC number</span><a href="https://www.cgccomics.com/certlookup/${esc(it.cert)}/" target="_blank" rel="noopener"><b class="num">${esc(it.cert)}</b></a></div>` : ''}<div class="set"><span>Cover</span><b style="text-align:end">${esc(it.variant || 'Standard')}</b></div><div class="set"><span>Box</span><b style="text-align:end">${esc(it.box || 'No box yet')}</b></div>${it.cast?.length ? '' : `<div class="set"><span>Characters</span><b style="text-align:end">${esc([...who(it).chars, ...who(it).teams].join(', ')) || 'Not known yet'}</b></div>`}${it.notes ? `<p style="padding:12px 0">${esc(it.notes)}</p>` : ''}<div class="stackb"><button class="btn alt" data-act="edit" data-ref="${ref(it)}">Edit details or photo</button><button class="btn alt" data-act="sell" data-ref="${ref(it)}">Sell this comic</button><button class="btn danger" data-act="remove" data-ref="${ref(it)}">Remove from collection</button></div></section>` : ''}${!it.book ? `<button class="btn alt wide" style="margin-top:12px" data-act="toseries">See the whole series</button>` : ''}`;
   }, { full: true });
-  m.act = { toseries: async () => { await build(S.catalog.series); const s = bySlug(it.ss) || resolve(it.series, it.year); s ? openRun({ k: s.slug, series: s.name, pub: s.pub, total: s.count || 1, syear: s.year }) : toast('This series is not in the list yet'); }, connect: connectSheet };
+  if (it.cid) otherCovers(it.cid).then(l => { if (!l.length) return; if (!wraps.has(it.cid)) wraps.set(it.cid, [...new Set([l.includes(it.img) ? it.main : it.img, ...l].filter(Boolean))]); if (stack.includes(m)) m.draw(); });
+  m.act = { wrap: async v => { const u = wraps.get(it.cid)[+v], live = S.items.find(i => i.id === it.id), to = { img: u, main: it.main || (wraps.get(it.cid).indexOf(it.img) < 1 ? it.img : ''), variant: +v ? (/^(variant cover)?$/i.test(it.variant || '') ? 'Variant cover' : it.variant) : /^variant cover$/i.test(it.variant || '') ? '' : it.variant || '' }; if (live) { Object.assign(live, to); await db.putItem(live).catch(() => {}); redraw(); toast(photoOf(live.id) ? 'Saved. Your own photo still shows on top.' : 'Cover saved'); } else { it = { ...it, ...to }; m.draw(); } }, toseries: async () => { await build(S.catalog.series); const s = bySlug(it.ss) || resolve(it.series, it.year); s ? openRun({ k: s.slug, series: s.name, pub: s.pub, total: s.count || 1, syear: s.year }) : toast('This series is not in the list yet'); }, connect: connectSheet };
   (async () => {
     if (it.full || it.by && !it.cid) return; const g = grailFor(it), key = g && slug(g.series, g.year) + '-' + g.num, d = (it.cid && await issueInfo(it.cid)) || (key && S.grails[key]); if (!d) return;
     const live = S.items.find(i => i.id && i.id === it.id), to = live || it; to.about = d.about; to.by = d.by; to.arcs = d.arcs; to.name ||= d.name; to.cast = d.chars; to.teams = d.teams || []; if (d.full) to.full = 1;
@@ -496,7 +505,7 @@ async function still(c) {
 
 /* ---------- actions ---------- */
 const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
-const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, openIssue, photos, bySlug, build, details: M.details, toTray: M.liveTray, finderOn, finderSheet, identifyMany, match });
+const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.keyRow, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, finderOn, finderSheet, identifyMany, match });
 const A = {
   ...M.act, live: () => { camOff(); L.open(); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newspub: v => { S.newsPub = v; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
@@ -606,7 +615,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v24';
+const VERSION = 'longbox-v25';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

@@ -1,4 +1,6 @@
 // Live values: the camera picture with a price tag on every comic in it. The looking itself happens in eyes.js.
+import { ballpark } from './ballpark.js';
+import { steady, still as rest, then, undo, move } from './steady.js';
 export function live(x) {
   const { S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf, openIssue } = x;
   const BASE = new URL('../eyes/', import.meta.url).href;
@@ -16,74 +18,104 @@ export function live(x) {
   // The user's own photos become fingerprints too, so variants that no library shows are still recognized
   const prints = () => { const p = kv.get('prints', {}); return p.ver === ver ? p.l : {}; };
   async function teach() {
-    const have = prints(); for (const i of S.items) { const ph = x.photos.get(i.id); if (!ph) continue; const sig = ph.length; if (have[i.id]?.[0] === sig) { namer?.postMessage({ t: 'own', id: i.id, cid: i.cid, v: have[i.id][1] }); continue; } try { const img = await createImageBitmap(await (await fetch(ph)).blob()); namer?.postMessage({ t: 'own', id: i.id, cid: i.cid, sig, img }, [img]); } catch { /* a picture that can't be opened */ } }
+    const have = prints(), old = learned(); for (const id of Object.keys(old)) if (have[id]) namer?.postMessage({ t: 'own', id, cid: 0, v: have[id][1] });
+    for (const i of S.items) { const ph = x.photos.get(i.id); if (!ph) continue; const sig = ph.length; if (have[i.id]?.[0] === sig) { namer?.postMessage({ t: 'own', id: i.id, cid: i.cid, v: have[i.id][1] }); continue; } try { const img = await createImageBitmap(await (await fetch(ph)).blob()); namer?.postMessage({ t: 'own', id: i.id, cid: i.cid, sig, img }, [img]); } catch { /* a picture that can't be opened */ } }
   }
-  // What a comic is worth, in this order: the user's collection, then the usual price for a comic like it. Keys and old comics get no guess.
+  // What a comic is worth, in this order: the user's collection, then the usual price for a comic like it. Then a ballpark.
+  // A checked price if there is one, or else a ballpark. far: the same cover was printed again years later, so this may be a cheap reprint.
+  function worth(it, mine, v, far) { const own = v.usd != null && (mine || v.kind !== 'guess'), usd = own ? v.usd : ballpark(it, x.keyRow(it)) ?? v.usd; return { it, mine, usd, rough: !own || v.kind === 'guess', maybe: far && !mine, key: keyOf(it) }; }
+  // What Google named once is remembered with its fingerprint, so the camera knows it by itself next time
+  const learned = () => kv.get('learned', {});
   function price(m) {
-    if (m.it) { const mine = S.items.find(i => m.it.cid ? i.cid === m.it.cid : i.ss === m.it.ss && i.num === m.it.num), it = mine || m.it, v = valueOf(it); return { it, mine: !!mine, usd: v.usd, rough: v.kind === 'guess', key: keyOf(it) }; }
+    if (m.it) { const mine = S.items.find(i => m.it.cid ? i.cid === m.it.cid : i.ss === m.it.ss && i.num === m.it.num), it = mine || m.it, v = valueOf(it); return worth(it, !!mine, v, 0); }
+    const l = m.own && learned()[m.own]; if (l) return price({ it: l.it });
     const all = [m, ...(m.twins || [])], mine = m.own ? S.items.find(i => i.id === m.own) : all.map(t => S.items.find(i => i.cid && i.cid === t.cid)).find(Boolean);
     // Covers that were printed more than once: take the American original, and give no price when the printings are years apart
     const US = /marvel|^dc|vertigo|image|dark horse|idw|valiant|boom|dynamite|archie|oni|titan/i, home = t => US.test(x.bySlug(t.slug)?.pub || '') ? 0 : 1, pick = mine || m.own ? m : all.slice().sort((a, b) => home(a) - home(b) || (a.year || 9999) - (b.year || 9999))[0], far = !mine && all.some(t => t.year && pick.year && home(t) === home(pick) && Math.abs(t.year - pick.year) > 2);
-    const s = x.bySlug(pick.slug), it = mine || { series: s?.name || (pick.slug || '').replace(/-\d{4}$/, '').replace(/-/g, ' '), num: pick.num || '', year: +pick.year || 0, pub: s?.pub || '', ss: pick.slug, syear: s?.year || 0, cid: pick.cid, grade: 'Raw', sales: [] };
-    const v = valueOf(it), key = keyOf(it); return { it, mine: !!mine, usd: far ? null : v.usd, rough: v.kind === 'guess', key };
+    const s = x.bySlug(pick.slug), it = mine || { series: s?.name || (pick.slug || '').replace(/-\d{4}$/, '').replace(/-/g, ' '), num: pick.num || '', year: +pick.year || 0, pub: s?.pub || '', ss: pick.slug, syear: s?.year || 0, cid: pick.cid, grade: 'Raw', sales: [], ...(pick.v ? { variant: 'Variant cover', vn: pick.v } : {}) };
+    return worth(it, !!mine, valueOf(it), far);
   }
   function open() {
-    let stream = null, on = true, frozen = false, sent = 0, cum = [0, 0], base = null, last = null, W = 0, H = 0, list = [], tags = new Map(), seenAt = 0, info = null, slow = 0, asking = false, blocked = false, exact = false, view = []; const named = new Map();
-    const m = sheet(() => `<div class="lv"><video playsinline muted></video><canvas class="still" hidden></canvas><div class="ltags"></div><div class="ltop"><span class="lnum">Starting</span><b class="num lsum"></b></div><div class="lload"><p></p><span class="bar"><i></i></span></div><div class="lbot"><button class="btn" data-act="freeze">Freeze</button><button class="btn ask" data-act="lrest" hidden>Name the rest</button><button class="btn alt" data-act="alladd" hidden>Add them</button></div></div>`, { full: true, title: '', cls: 'lsheet' });
-    const root = $('.lv', m.el), vid = $('video', root), still = $('.still', root), layer = $('.ltags', root), top = $('.lnum', root), sumEl = $('.lsum', root), load = $('.lload', root), src = () => frozen ? still : vid;
+    let stream = null, on = true, frozen = false, sent = 0, now = rest(), sentAt = rest(), many = false, base = null, W = 0, H = 0, list = [], tags = new Map(), info = null, slow = 0, asking = false, blocked = false, exact = false, view = []; const named = new Map();
+    const m = sheet(() => `<div class="lv"><video playsinline muted></video><canvas class="still" hidden></canvas><div class="ltags"><div class="lring" hidden></div></div><div class="ltop"><span class="lnum">Starting</span><b class="num lsum"></b></div><div class="lload"><p></p><span class="bar"><i></i></span></div><div class="lbot"><button class="btn" data-act="freeze">Freeze</button><button class="btn ask" data-act="lrest" hidden>Name the rest</button><button class="btn alt" data-act="alladd" hidden>Add them</button></div></div>`, { full: true, title: '', cls: 'lsheet' });
+    const root = $('.lv', m.el), vid = $('video', root), still = $('.still', root), layer = $('.ltags', root), ring = $('.lring', root), top = $('.lnum', root), sumEl = $('.lsum', root), load = $('.lload', root), src = () => frozen ? still : vid;
     const map = () => { const r = root.getBoundingClientRect(), k = Math.max(r.width / W, r.height / H); return [k, (r.width - W * k) / 2, (r.height - H * k) / 2]; };
     function state() {
       if (blocked) { load.hidden = false; $('.bar', load).hidden = true; $('p', load).textContent = 'The camera is blocked. Allow the camera for this app, then open this again.'; top.textContent = 'No camera'; $('.lbot', root).hidden = true; return; }
       load.hidden = ready; if (!ready) { $('p', load).textContent = broken ? 'The live camera could not start. Check your internet and open it again.' : part ? `Getting the live camera ready. ${Math.round(part * 100)}% of ${mb} MB, only this once.` : 'Getting the live camera ready'; $('i', load).style.width = part * 100 + '%'; top.textContent = broken ? '' : 'One moment'; }
       else if (!list.length) { top.textContent = 'Point at your comics'; sumEl.textContent = ''; }
     }
+    // Where everything is: "now" is how the picture moved since the start, "base" is where it was at the last look.
+    // Tags move with the picture at once, and slide gently to their new place when a look puts a comic somewhere else.
+    let best = null, bestAt = 0; const place = new Map(), wantAt = new Map();
+    const spot = (b, d, k, ox, oy) => { const [x0, y0] = move(d, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2), z = Math.hypot(d[0], d[1]) * k; return [x0 * k + ox, y0 * k + oy, (b[2] - b[0]) * z, (b[3] - b[1]) * z]; };
     function draw() {
-      if (!W) return; const [k, ox, oy] = map(), live = new Set(), RW = root.clientWidth, RH = root.clientHeight, d = frozen || !base ? [0, 0] : [cum[0] - base[0], cum[1] - base[1]];
+      if (!W) return; const [k, ox, oy] = map(), t0 = performance.now(), RW = root.clientWidth, RH = root.clientHeight, d = base ? then(undo(base), now) : rest(), seen = new Set(); let moving = false;
       // Only comics that are really on the screen count: the camera sees a little more than the phone shows
-      const shown = list.filter(t => { const a = (t.b[0] + d[0]) * k + ox, c = (t.b[2] + d[0]) * k + ox, e = (t.b[1] + d[1]) * k + oy, f = (t.b[3] + d[1]) * k + oy; return (Math.min(c, RW) - Math.max(a, 0)) / (c - a) > .3 && (Math.min(f, RH) - Math.max(e, 0)) / (f - e) > .3; }), n = shown.length; view = shown;
-      layer.classList.toggle('many', n > 6);
-      for (const t of shown) {
-        live.add(t.id); let e = tags.get(t.id); if (!e) { e = document.createElement('button'); e.className = 'ltag'; layer.append(e); tags.set(t.id, e); }
-        const cx = ((t.b[0] + t.b[2]) / 2 + d[0]) * k + ox, cy = (t.b[1] + (t.b[3] - t.b[1]) * .5 + d[1]) * k + oy, w = (t.b[2] - t.b[0]) * k, sc = n > 6 ? Math.max(.5, Math.min(.85, w / 165)) : Math.max(.62, Math.min(1.25, w / 130)), edge = 58 * sc;
-        e.style.transform = `translate(${Math.max(edge, Math.min(RW - edge, cx)).toFixed(1)}px,${Math.max(84, Math.min(RH - 96, cy)).toFixed(1)}px) translate(-50%,-50%) scale(${sc.toFixed(2)})`;
-        const p = t.p, sig = t.state + '|' + (t.cid || t.own || '') + '|' + (p?.usd ?? ''); if (e.sig === sig) continue; e.sig = sig;
-        const known = t.state === 'sure' || t.state === 'maybe'; e.className = `ltag ${!known ? t.state === 'unknown' ? 'who' : 'wait' : p.key ? 'key' : p.mine ? 'mine' : ''}`;
+      const shown = list.map(t => ({ t, at: spot(t.b, d, k, ox, oy) })).filter(({ at: [cx, cy, w, h] }) => (Math.min(cx + w / 2, RW) - Math.max(cx - w / 2, 0)) / w > .42 && (Math.min(cy + h / 2, RH) - Math.max(cy - h / 2, 0)) / h > .42), n = shown.length; view = shown.map(s => s.t);
+      many = many ? n > 5 : n > 7; layer.classList.toggle('many', many);
+      // The most expensive one gets the gold frame. It keeps it until another one is clearly higher, so the frame does not jump around.
+      const worthy = view.filter(t => t.p?.usd > 0), rich = worthy.reduce((a, t) => !a || t.p.usd > a.p.usd ? t : a, null), cur = worthy.find(t => t.id === best);
+      if (worthy.length < 2) { if (!worthy.length || t0 - bestAt > 900) best = null; } else if (!cur ? t0 - bestAt > 350 || best == null : rich.p.usd > cur.p.usd * 1.02) best = rich.id; if (worthy.some(t => t.id === best)) bestAt = t0;
+      const dt = Math.min(100, t0 - (draw.at || t0)); draw.at = t0; const ease = 1 - Math.exp(-dt / 110);
+      let gold = null;
+      for (const { t, at } of shown) {
+        seen.add(t.id); let e = tags.get(t.id), pl = place.get(t.id);
+        if (!e) { e = document.createElement('button'); e.className = 'ltag'; e.innerHTML = '<span></span>'; layer.append(e); tags.set(t.id, e); } if (!pl) place.set(t.id, pl = { off: [0, 0, 0, 0], b: t.b }); e.gone = 0;
+        // A look moved the box: remember the difference and let it melt away
+        if (pl.b !== t.b) { const old = spot(pl.b, then(undo(pl.base), now), k, ox, oy); for (let i = 0; i < 4; i++) { pl.off[i] += old[i] - at[i]; } if (Math.hypot(pl.off[0], pl.off[1]) > at[2]) pl.off = [0, 0, 0, 0]; pl.b = t.b; } pl.base = base || rest();
+        for (let i = 0; i < 4; i++) { pl.off[i] *= 1 - ease; if (Math.abs(pl.off[i]) > .3) moving = true; }
+        const cx = at[0] + pl.off[0], cy = at[1] + pl.off[1], w = at[2] + pl.off[2], h = at[3] + pl.off[3], top1 = t.id === best, want = (many ? Math.max(.5, Math.min(.85, w / 165)) : Math.max(.62, Math.min(1.25, w / 130))) * (top1 ? 1.12 : 1);
+        pl.z = pl.z ? pl.z + (want - pl.z) * ease : want; if (Math.abs(want - pl.z) > .004) moving = true; const edge = 58 * pl.z;
+        e.style.transform = `translate3d(${Math.max(edge, Math.min(RW - edge, cx)).toFixed(1)}px,${Math.max(94, Math.min(RH - 122, cy)).toFixed(1)}px,0) translate(-50%,-50%) scale(${pl.z.toFixed(3)})`;
+        const room = Math.round(Math.max(92, Math.min(top1 ? 230 : 190, w * .98 / pl.z)) / 12) * 12; if (room !== e.room) { e.room = room; e.style.setProperty('--room', room + 'px'); }
+        if (top1) gold = [cx, cy, w, h];
+        const p = t.p, sig = `${t.state}|${t.cid || t.own || ''}|${p?.usd ?? ''}|${top1}`; if (e.sig === sig) continue; const first = !e.known; e.sig = sig;
+        const known = !!p; e.known = known; e.className = `ltag ${!known ? t.state === 'unknown' ? 'who' : 'wait' : top1 ? 'top' : p.mine ? 'mine' : ''}${known && first ? ' pop' : ''}`;
         e.dataset.act = known ? 'ltap' : t.state === 'unknown' ? 'lask' : ''; e.dataset.v = t.id;
-        e.innerHTML = !known ? t.state === 'unknown' ? '<b>?</b>' : '<i></i>' : `<b>${p.usd != null ? (p.rough || t.state === 'maybe' ? '~' : '') + money(p.usd) : p.key ? 'KEY' : 'Check'}</b><small>${esc(`${p.it.series} #${p.it.num}`)}</small>${p.key && p.usd != null ? '<em>KEY</em>' : ''}`;
-        e.setAttribute('aria-label', known ? `${p.it.series} ${p.it.num}` : 'Not known yet');
+        e.innerHTML = `<span>${!known ? t.state === 'unknown' ? '<b>?</b>' : '<i></i>' : `<b>${p.usd != null ? (p.rough ? '~' : '') + money(p.usd) + (p.maybe ? '?' : '') : 'Check'}</b><small>${p.maybe ? 'If it is the old print' : esc(`${p.it.series.replace(/^The /, '')} #${p.it.num}`)}</small>${p.key ? '<em>KEY</em>' : ''}`}</span>`;
+        e.setAttribute('aria-label', known ? `${top1 ? 'Most expensive: ' : ''}${p.it.series} ${p.it.num}` : 'Not known yet');
       }
-      for (const [id, e] of tags) if (!live.has(id)) { e.remove(); tags.delete(id); }
-      const got = shown.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.usd || 0), 0); if (ready) { if (blocked) return; top.textContent = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + money(s) : ''; }
+      // A comic that is lost for a moment keeps its tag for a moment
+      for (const [id, e] of tags) if (!seen.has(id)) { e.gone ||= t0; if (t0 - e.gone > 260) { e.remove(); tags.delete(id); place.delete(id); } else { e.classList.add('bye'); moving = true; } } else e.classList.remove('bye');
+      ring.hidden = !gold; if (gold) { const [cx, cy, w, h] = gold; ring.style.width = w.toFixed(1) + 'px'; ring.style.height = h.toFixed(1) + 'px'; ring.style.transform = `translate3d(${(cx - w / 2).toFixed(1)}px,${(cy - h / 2).toFixed(1)}px,0)`; }
+      const sum = `${view.map(t => t.id + ':' + (t.p?.usd ?? '')).join()}|${best}|${frozen}|${asking}|${ready}`; if (sum !== draw.sum) { draw.sum = sum; words(n); }
+      return moving;
+    }
+    function words(n) {
+      if (blocked) return; const got = view.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.maybe ? 0 : t.p.usd || 0), 0), hot = view.find(t => t.id === best);
+      if (ready) { top.innerHTML = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}${hot ? `<small>Top: ${esc(hot.p.it.series)} #${esc(hot.p.it.num)}</small>` : ''}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + money(s) : ''; }
       const add = $('[data-act=alladd]', root), fresh = got.filter(t => !t.p.mine && t.state === 'sure').length; add.hidden = !fresh; add.textContent = `Add ${fresh}`;
       const rest = $('[data-act=lrest]', root), left = n - got.length; rest.hidden = !frozen || !left; rest.disabled = asking; rest.textContent = asking ? 'Asking' : left === 1 ? 'Name the last one' : `Name ${left} more`;
     }
-    // How far the whole picture moved since the last look, from a tiny grey copy. Tags follow the comics with this between two looks.
-    const tiny = document.createElement('canvas'), GW = 72; let GH = 40; const tx = tiny.getContext('2d', { willReadFrequently: true });
-    // Each picture is compared with one a moment ago, not with the last one: a slow move is too small to see between two pictures.
-    let ref = null, was = [0, 0], age = 0;
-    function shift() {
-      const p = tx.getImageData(0, 0, GW, GH).data, g = new Float32Array(GW * GH); let sum = 0; for (let i = 0; i < g.length; i++) sum += g[i] = p[i * 4] * .3 + p[i * 4 + 1] * .6 + p[i * 4 + 2] * .1; sum /= g.length; for (let i = 0; i < g.length; i++) g[i] -= sum;
-      if (!ref || ref.length !== g.length) { ref = g; was = [0, 0]; age = 0; return [0, 0]; }
-      const o = ref, R = 9, M = R + 1, sad = (dx, dy) => { let s = 0, n = 0; for (let y = M; y < GH - M; y += 2) for (let xx = M; xx < GW - M; xx++) { const q = g[(y + dy) * GW + xx + dx] - o[y * GW + xx]; s += q < 0 ? -q : q; n++; } return s / n; };
-      // Search around where it was last time, then everywhere if that is a bad fit
-      let bx = Math.round(was[0]), by = Math.round(was[1]), b = sad(bx, by); const scan = (x0, y0, k) => { for (let dy = Math.max(-R, y0 - k); dy <= Math.min(R, y0 + k); dy++) for (let dx = Math.max(-R, x0 - k); dx <= Math.min(R, x0 + k); dx++) { const s = sad(dx, dy); if (s < b) { b = s; bx = dx; by = dy; } } };
-      scan(bx, by, 2); if (b > 9) scan(0, 0, R);
-      const sub = (l, c, r) => { const q = Math.max(l, r) - c; return q > 0 ? Math.max(-.5, Math.min(.5, (l - r) / (2 * q))) : 0; }, now = [bx + sub(sad(bx - 1, by), b, sad(bx + 1, by)), by + sub(sad(bx, by - 1), b, sad(bx, by + 1))], d = [now[0] - was[0], now[1] - was[1]];
-      was = now; if (++age > 45 || Math.abs(bx) > 5 || Math.abs(by) > 5) { ref = g; was = [0, 0]; age = 0; } return d;
+    // A tiny grey copy of every camera picture is enough to know how the phone moved
+    const tiny = document.createElement('canvas'), GW = 96; let GH = 54, eye = null; const tx = tiny.getContext('2d', { willReadFrequently: true });
+    function feel() {
+      if (vid.videoWidth !== W || vid.videoHeight !== H) { W = vid.videoWidth; H = vid.videoHeight; GH = Math.round(GW * H / W); tiny.width = GW; tiny.height = GH; eye = steady(GW, GH); base ||= rest(); }
+      tx.drawImage(vid, 0, 0, GW, GH); const p = tx.getImageData(0, 0, GW, GH).data, g = new Float32Array(GW * GH); for (let i = 0; i < g.length; i++) g[i] = p[i * 4] * .3 + p[i * 4 + 1] * .59 + p[i * 4 + 2] * .11;
+      const q = W / GW, m = eye.push(g); if (!m) { if (!jump) old = !!sent; list = []; jump = true; busyDraw = true; return; } now = then(now, [m[0], m[1], m[2] * q, m[3] * q]);
     }
-    let lastCum = [0, 0];
-    async function tick() {
+    // The picture is copied in the same moment as the movement is measured, so the two always belong together
+    let copy = null, jump = false, old = false; // old: a look from before the picture jumped is still on its way
+    function look() {
+      if (!ready || sent || !W || stack.at(-1) !== m || document.hidden || frozen && slow >= 3) return; sent = performance.now();
+      try { if (!copy || copy.width !== W || copy.height !== H) copy = new OffscreenCanvas(W, H); copy.getContext('2d').drawImage(src(), 0, 0, W, H); const img = copy.transferToImageBitmap(), at = [...now]; info = at; eyes.postMessage({ t: 'frame', img, W, H, m: then(undo(sentAt), at), still: frozen, jump }, [img]); jump = false; sentAt = at; if (frozen) slow++; } catch { sent = 0; }
+    }
+    // Every camera picture: feel the movement and move the tags with it. In between, only finish what is still sliding.
+    let fresh = false, busyDraw = false;
+    const onPic = () => { if (!on) return; if (!frozen && vid.videoWidth) { feel(); look(); busyDraw = draw(); } vid.requestVideoFrameCallback?.(onPic); };
+    function tick() {
       if (!on) return; if (!stack.includes(m)) return stop();
-      if (!frozen && vid.videoWidth) {
-        if (vid.videoWidth !== W || vid.videoHeight !== H) { W = vid.videoWidth; H = vid.videoHeight; GH = Math.round(GW * H / W); tiny.width = GW; tiny.height = GH; ref = null; base ||= [0, 0]; }
-        tx.drawImage(vid, 0, 0, GW, GH); const [dx, dy] = shift(); cum[0] += dx * W / GW; cum[1] += dy * W / GW; if (list.length) draw();
-      }
-      if (ready && !sent && W && stack.at(-1) === m && !document.hidden && (!frozen || slow < 3)) { sent = performance.now(); try { const img = await createImageBitmap(src()); info = [...cum]; eyes.postMessage({ t: 'frame', img, W, H, dx: cum[0] - lastCum[0], dy: cum[1] - lastCum[1], still: frozen }, [img]); lastCum = [...cum]; if (frozen) slow++; } catch { sent = 0; } }
-      if (sent && performance.now() - sent > 15000) sent = 0;
-      (vid.requestVideoFrameCallback && !frozen ? f => { let d = 0; const go = () => { if (!d) { d = 1; f(); } }; vid.requestVideoFrameCallback(go); setTimeout(go, 120); } : f => setTimeout(f, 60))(tick);
+      if (!frozen && vid.videoWidth && !vid.requestVideoFrameCallback && vid.currentTime !== fresh) { fresh = vid.currentTime; feel(); look(); busyDraw = true; }
+      if (busyDraw || best == null !== ring.hidden) busyDraw = draw(); if (frozen) look(); if (sent && performance.now() - sent > 15000) sent = 0;
+      requestAnimationFrame(tick);
     }
     const known = t => named.has(t.id) ? { ...t, state: 'sure', p: named.get(t.id) } : { ...t, p: t.state === 'sure' || t.state === 'maybe' ? price(t) : null };
     // Covers the library doesn't know: put them on one numbered sheet and let the photo finder name them all in one look
+    async function learn(b, it) {
+      try { const w = b[2] - b[0], h = b[3] - b[1], x0 = Math.max(0, b[0]), y0 = Math.max(0, b[1]); if (w < 90 || b[0] < -w * .1 || b[1] < -h * .1 || b[2] > W + w * .1 || b[3] > H + h * .1) return; const img = await createImageBitmap(still, x0, y0, Math.min(W, b[2]) - x0, Math.min(H, b[3]) - y0), id = `n:${it.cid || it.series + '|' + it.num}|${it.variant || ''}`;
+        const all = learned(), { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book } = it; all[id] = { at: Date.now(), it: { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book, sales: [] } }; for (const k of Object.keys(all).sort((a, b) => all[a].at - all[b].at).slice(0, -300)) delete all[k]; kv.set('learned', all); namer?.postMessage({ t: 'own', id, cid: 0, sig: 1, img }, [img]); } catch { /* only a shortcut for next time */ }
+    }
     async function ask(l) {
       if (!l.length || asking) return; if (!x.finderOn()) return x.finderSheet(() => ask(l));
       asking = true; draw(); let got = 0; const ids = new Set(l.map(t => t.id)), many = l.length > 1;
@@ -93,24 +125,24 @@ export function live(x) {
           const part = l.slice(a, a + 12), nc = Math.min(4, part.length), nr = Math.ceil(part.length / nc), cw = part.length > 4 ? 340 : 480, ch = Math.round(cw * 1.5), c = document.createElement('canvas'), k = c.getContext('2d'); c.width = nc * (cw + 12); c.height = nr * (ch + 56); k.fillStyle = '#fff'; k.fillRect(0, 0, c.width, c.height); k.textAlign = 'center'; k.font = 'bold 36px sans-serif';
           part.forEach((t, i) => { const X = i % nc * (cw + 12) + 6, Y = Math.floor(i / nc) * (ch + 56), w = t.b[2] - t.b[0], h = t.b[3] - t.b[1], f = Math.min(cw / w, ch / h); k.drawImage(still, t.b[0], t.b[1], w, h, X + (cw - w * f) / 2, Y + (ch - h * f) / 2, w * f, h * f); k.fillStyle = '#c1121f'; k.fillRect(X, Y + ch + 4, cw, 46); k.fillStyle = '#fff'; k.fillText(i + 1, X + cw / 2, Y + ch + 40); });
           const out = await x.identifyMany(c.toDataURL('image/jpeg', .85), part.length);
-          for (let i = 0; i < part.length; i++) { const o = out[i]; if (!o) continue; const { sure, list: l2 } = x.match(o), more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year }, it = sure ? await x.details(l2[0], o.num, more) : { series: o.name, num: o.num, pub: o.pub, sales: [], book: o.num ? 0 : 1, ...more }; named.set(part[i].id, price({ it: { sales: [], ...it } })); got++; }
+          for (let i = 0; i < part.length; i++) { const o = out[i]; if (!o) continue; const { sure, list: l2 } = x.match(o), more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year }, it = sure ? await x.details(l2[0], o.num, more) : { series: o.name, num: o.num, pub: o.pub, sales: [], book: o.num ? 0 : 1, ...more }; const full = { sales: [], ...it }; named.set(part[i].id, price({ it: full })); got++; learn(part[i].b, full); }
           list = list.map(known); draw();
         }
         if (got < l.length) toast(got ? `${l.length - got} could not be named` : 'None of them could be named. Try closer.');
       } catch (e) { toast({ key: 'Google did not accept your key. Open Settings to change it.', limit: 'Google\'s free limit is used up for now. Try again in a minute, or tomorrow.' }[e.message] || 'The photo finder is not answering. Try again in a minute.'); }
       asking = false; draw();
     }
-    const hear = e => { if (e.t === 'seen') { sent = 0; if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; draw(); } else if (e.t === 'name') { const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
+    const hear = e => { if (e.t === 'seen') { sent = 0; if (old) { old = false; return; } if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; busyDraw = true; draw(); } else if (e.t === 'name') { const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); busyDraw = true; draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
     function stop() { on = false; heard.delete(hear); stream?.getTracks().forEach(t => t.stop()); stream = null; eyes?.postMessage({ t: 'clear' }); }
     m.onclose = stop; m.live = 1; if (location.hostname === 'localhost') window.__live = m; m.peek = () => list;
     m.act = {
-      freeze: () => { frozen = !frozen; slow = 0; exact = false; $('[data-act=freeze]', root).textContent = frozen ? 'Go live' : 'Freeze'; if (frozen && W) { still.width = W; still.height = H; still.getContext('2d').drawImage(vid, 0, 0, W, H); still.hidden = false; const d = [cum[0] - base[0], cum[1] - base[1]]; list.forEach(t => { t.b = [t.b[0] + d[0], t.b[1] + d[1], t.b[2] + d[0], t.b[3] + d[1]]; }); draw(); } else { still.hidden = true; ref = null; } },
-      ltap: async id => { const t = list.find(t => t.id === +id); if (!t?.p) return; const s = x.bySlug(t.p.it.ss); openIssue(t.p.mine || !s ? t.p.it : await x.details(s, t.p.it.num)); },
+      freeze: () => { frozen = !frozen; slow = 0; exact = false; $('[data-act=freeze]', root).textContent = frozen ? 'Go live' : 'Freeze'; if (frozen && W) { still.width = W; still.height = H; still.getContext('2d').drawImage(vid, 0, 0, W, H); still.hidden = false; const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]); list.forEach(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; t.b = [cx - w, cy - h, cx + w, cy + h]; const p = place.get(t.id); if (p) p.b = t.b; }); base = [...now]; draw(); } else { still.hidden = true; eye?.reset(); list = []; place.clear(); named.clear(); eyes?.postMessage({ t: 'clear' }); busyDraw = true; vid.requestVideoFrameCallback?.(onPic); } },
+      ltap: async id => { const t = list.find(t => t.id === +id); if (!t?.p) return; const s = x.bySlug(t.p.it.ss); const it = t.p.it, o = t.p.mine || !s ? it : { ...await x.details(s, it.num, it.variant ? { variant: it.variant } : {}), cid: it.cid }; if (it.vn && !t.p.mine) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) { o.main = o.img; o.img = u; } } openIssue(o); },
       lask: id => { if (!frozen) m.act.freeze(); ask(list.filter(t => t.id === +id)); },
       lrest: () => ask(view.filter(t => !t.p)),
-      alladd: () => { const l = view.filter(t => t.p && !t.p.mine && t.state === 'sure').map(t => t.p.it); x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
+      alladd: async () => { const l = view.filter(t => t.p && !t.p.mine && t.state === 'sure').map(t => t.p.it); for (const it of l) if (it.vn) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) it.img = u; } x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
     };
-    (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); } catch { blocked = true; state(); } tick(); })();
+    (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); } catch { blocked = true; state(); } vid.requestVideoFrameCallback?.(onPic); tick(); })();
   }
   return { open, act: { live: open } };
 }
