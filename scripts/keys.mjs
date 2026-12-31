@@ -12,12 +12,12 @@ async function cv(path, q) {
 // Comic Vine sometimes names a fan magazine or a foreign reprint. These well-known first appearances are set by hand.
 const SURE = [['The Amazing Spider-Man', '129', 1974, 'Punisher'], ['The Amazing Spider-Man', '300', 1988, 'Venom'], ['The Amazing Spider-Man', '361', 1992, 'Carnage'], ['The New Mutants', '98', 1991, 'Deadpool'], ['The New Mutants', '87', 1990, 'Cable'], ['The Incredible Hulk', '181', 1974, 'Wolverine'], ['The Batman Adventures', '12', 1993, 'Harley Quinn'], ['Iron Man', '55', 1973, 'Thanos'], ['The Savage She-Hulk', '1', 1980, 'She-Hulk'], ['The X-Men', '130', 1980, 'Dazzler'], ['Flash Comics', '86', 1947, 'Black Canary'], ['Marvel Comics', '1', 1939, 'Namor'], ['Ultimate Fallout', '4', 2011, 'Miles Morales'], ['Edge of Spider-Verse', '2', 2014, 'Spider-Gwen'], ['Marvel Spotlight', '5', 1972, 'Ghost Rider'], ['Showcase', '66', 1967, "B'wana Beast"], ['Showcase', '75', 1968, 'Hawk']];
 const FAKE = /comic reader|comics journal|foom|previews|handbook|who's who|amazing heroes|marvel age|wizard|motion picture funnies|catalog|sketchbook/i, sure = new Set(SURE.map(x => x[3]));
-const found = [];
+const found = [], heat = new Map(); // heat: every first appearance, also of lesser-known characters -> how many comics that character is in. The app uses it for its rough prices.
 for (const [path, pages, least] of [['characters', 185, 150]]) {
   let kept = 0; for (let p = 0; p < pages; p++) {
     const j = await cv(path, { sort: 'id:asc', limit: 100, offset: p * 100, field_list: 'id,name,count_of_issue_appearances,count_of_isssue_appearances,first_appeared_in_issue,publisher' }).catch(e => (console.log(e.message), null)); if (!j) break;
     if (!p) console.log(path, j.number_of_total_results, JSON.stringify(j.results.slice(0, 3)));
-    for (const c of j.results) { const n = c.count_of_issue_appearances || c.count_of_isssue_appearances || 0; if (c.first_appeared_in_issue?.id && n >= least && !sure.has(c.name)) { found.push([c.first_appeared_in_issue.id, c.name.replace(/ \(.*\)$/, ''), n, path]); kept++; } }
+    for (const c of j.results) { const n = c.count_of_issue_appearances || c.count_of_isssue_appearances || 0; if (c.first_appeared_in_issue?.id && n >= 12) heat.set(c.first_appeared_in_issue.id, Math.max(n, heat.get(c.first_appeared_in_issue.id) || 0)); if (c.first_appeared_in_issue?.id && n >= least && !sure.has(c.name)) { found.push([c.first_appeared_in_issue.id, c.name.replace(/ \(.*\)$/, ''), n, path]); kept++; } }
     if (p % 30 === 29) console.log(path, p + 1, 'pages, last id', j.results.at(-1)?.id, 'kept', kept); if (j.results.length < 100) break; await wait(1500);
   } console.log(path, 'kept', kept);
 }
@@ -31,4 +31,5 @@ for (let i = 0; i < ids.length; i += 100) {
 for (const [name, num, year, who] of SURE) { const old = rows.find(x => x[1] === name && x[2] === num && Math.abs(x[3] - year) < 2); if (old) old[4].unshift(who); else rows.push([0, name, num, year, [who], 9999]); }
 rows.sort((a, b) => b[5] - a[5]); console.log(rows.length, 'key issues'); for (const r of rows.slice(0, 40)) console.log(JSON.stringify(r));
 for (const t of ['Guy Gardner', 'Hawk', 'Punisher', 'Venom', 'Toxin', "B'wana Beast"]) console.log(t, JSON.stringify(rows.filter(r => r[4].includes(t))));
+{ let last = 0; const i = [], n = []; for (const [id, k] of [...heat].sort((a, b) => a[0] - b[0])) { i.push(id - last); last = id; n.push(k); } console.log(i.length, 'first appearances for the rough prices'); if (i.length > 3000) await writeFile('data/heat.json', JSON.stringify({ i, n })); } // i: the ids, each as the step from the one before
 if (rows.length > 300) await writeFile('data/keys.json', JSON.stringify({ updated: new Date().toISOString(), rows })); else process.exit(1);

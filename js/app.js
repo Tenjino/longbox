@@ -196,6 +196,7 @@ function settings() {
   <section><h2>Backup</h2><p class="soft" style="margin-top:4px">Your collection is stored only on this phone. Save a backup now and then so you never lose it.</p><div class="stackb"><button class="btn" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept="application/json,.json" hidden></label></div></section>
   <section><h2>Photo finder</h2><div class="set"><span>Names a comic from its photo</span><b>${finderOn() ? 'On' : 'Off'}</b></div><button class="btn ${finderOn() ? 'alt' : ''} wide" style="margin-top:14px" data-act="finder">${finderOn() ? 'Manage' : 'Turn on'}</button></section>
   <section><h2>Comic Vine</h2><div class="set"><span>Live lookup of every comic</span><b>${connected() ? 'On' : 'Off'}</b></div><button class="btn ${connected() ? 'alt' : ''} wide" style="margin-top:14px" data-act="connect">${connected() ? 'Manage' : 'Connect your key'}</button></section>
+  ${L.how() ? `<section><h2>Live camera</h2><div class="set"><span>${L.how().split(',')[0]}</span><span class="soft">${L.how().split(', ')[1] || ''}</span></div></section>` : ''}
   <section><h2>Updates</h2><div class="set"><span>New issues</span><span class="soft">${day(S.fresh.updated) || 'Not yet'}</span></div><div class="set"><span>Series with full issue lists</span><span class="soft">${S.catalog.series.length || 'Not yet'}</span></div><button class="btn alt wide" style="margin-top:14px" data-act="refresh">Check for updates</button></section>
   <section>${S.items.some(i => i.sample) ? '<button class="btn alt wide" data-act="unsample">Remove sample comics</button>' : ''}<button class="btn danger wide" data-act="wipe" ${S.items.length ? '' : 'disabled'}>Delete my collection</button></section>
   <p class="soft small" style="margin-top:20px">Record sales from <a href="https://www.cgcgrading.com" target="_blank" rel="noopener">CGC</a> and the source shown on each sale. Issue data from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Worth is a guide, not an appraisal.</p>`;
@@ -242,8 +243,10 @@ function zoomView(o) {
 }
 // A comic that nobody checked yet still gets a ballpark, clearly marked as one
 function guessLine(it) {
-  const b = ballpark(it, M.keyRow(it)); return b == null ? '' : `<p class="ball"><b class="num">~${money(b)}</b><span>My rough guess for a copy in average condition. It can be far off, so check a real sale before you buy or sell.</span></p>`;
+  const b = ballpark(it, M.rowFor(it)); return b == null ? '' : `<p class="ball"><b class="num">~${money(b)}</b><span>My rough guess for a copy in average condition. It can be far off, so check a real sale before you buy or sell.</span></p>`;
 }
+// The same, short, for lists: a checked price if there is one, or else a rough guess with a ~
+function near(o) { const v = valueOf(o), own = v.usd != null && v.kind !== 'guess', u = own ? v.usd : ballpark(o, M.rowFor(o)) ?? v.usd; if (u == null) return ''; const t = money(u), n = u * (S.fx.rates[S.set.cur] || 1); return (own ? '' : '~') + (n >= 10 ? t.replace(/[\d.,]+/, Math.round(n).toLocaleString('en-US')) : t); }
 const wraps = new Map(); // issue id: all its covers, the main one first
 function openIssue(o) {
   let it = o.sales && o.id ? o : owned(o) || o;
@@ -373,7 +376,7 @@ function openRun(r) {
     const seen = new Set(base.map(b => b.num)); const all = [...base, ...mine.filter(i => !seen.has(String(i.num)))];
     const list = all.filter(o => show === 'all' || (show === 'have') === by.has(o.num)), have = new Set(mine.map(i => String(i.num))).size;
     return `${data ? `<p class="soft" style="margin-bottom:8px">${esc([r.pub, years(data), data.issues.length + ' issues'].filter(Boolean).join(', '))}</p>` : ''}<p class="num" style="font-size:18px"><b>${have}</b> owned, <b>${all.length - have}</b> missing</p><span class="bar ${cls(r.pub)}" style="display:block;margin:8px 0 14px"><i style="width:${have / all.length * 100}%"></i></span><div class="seg">${[['all', 'All'], ['miss', 'Missing'], ['have', 'Owned']].map(([v, l]) => `<button data-act="rshow" data-v="${v}" aria-pressed="${show === v}">${l}</button>`).join('')}</div>${data ? '' : `<p class="soft" style="margin-top:12px">${loading ? 'Loading the full list' : connected() ? 'The full list could not be loaded. Try again in a minute.' : 'Connect your Comic Vine key to load every issue and cover of this series.'}</p>${loading || connected() ? '' : '<button class="btn alt" style="margin-top:10px" data-act="connect">Connect</button>'}`}
-    <div class="grid" style="--cols:${S.set.cols};margin-top:16px">${list.slice(0, limit).map(o => { const i = by.get(o.num); return tile(i || o, { miss: !i, label: '#' + esc(o.num) }); }).join('')}</div>${list.length > limit ? `<button class="btn alt wide" style="margin-top:18px" data-act="rmore">Show more</button>` : ''}${data?.info ? `<section><h2>About this series</h2>${about(data.info)}</section>` : ''}`;
+    <div class="grid" style="--cols:${S.set.cols};margin-top:16px">${list.slice(0, limit).map(o => { const i = by.get(o.num); return tile(i || o, { miss: !i, label: `#${esc(o.num)}<small>${near(i || o)}</small>` }); }).join('')}</div>${list.length > limit ? `<button class="btn alt wide" style="margin-top:18px" data-act="rmore">Show more</button>` : ''}${data?.info ? `<section><h2>About this series</h2>${about(data.info)}</section>` : ''}`;
   }, { full: true, title: r.series });
   m.act = { rshow: v => { show = v; limit = 150; m.draw(); }, rmore: () => { limit += 150; m.draw(); }, connect: connectSheet };
   const get = () => build(S.catalog.series).then(() => seriesFile(r.k)).then(d => { loading = false; data = d; if (stack.includes(m)) m.draw(); if (d && !d.info) seriesInfo(d).then(i => i && stack.includes(m) && m.draw()); });
@@ -410,7 +413,7 @@ function lookup(pre = {}, photo) {
   };
 }
 function issuePick(s, d, mk, photo, start = '') {
-  let q = start, limit = 90; const body = () => { const l = d.issues.filter(x => !q || String(x[1]).startsWith(q)); return `${l.length ? `<div class="grid" style="--cols:3">${l.slice(0, limit).map(x => { const o = mk(x); return `<button data-act="pickissue" data-ref="${ref(o)}">${cover(o)}<span class="lbl">#${esc(o.num)}<small>${o.year || ''}</small></span></button>`; }).join('')}</div>` : '<p class="soft">No issue with that number in this series.</p>'}${l.length > limit ? '<button class="btn alt wide" style="margin-top:16px" data-act="pmore">Show more</button>' : ''}`; };
+  let q = start, limit = 90; const body = () => { const l = d.issues.filter(x => !q || String(x[1]).startsWith(q)); return `${l.length ? `<div class="grid" style="--cols:3">${l.slice(0, limit).map(x => { const o = mk(x); return `<button data-act="pickissue" data-ref="${ref(o)}">${cover(o)}<span class="lbl">#${esc(o.num)}<small>${[o.year, near(o)].filter(Boolean).join(', ')}</small></span></button>`; }).join('')}</div>` : '<p class="soft">No issue with that number in this series.</p>'}${l.length > limit ? '<button class="btn alt wide" style="margin-top:16px" data-act="pmore">Show more</button>' : ''}`; };
   const m = sheet(() => `<p class="soft" style="margin-bottom:10px">${esc([s.pub, years(d), d.issues.length + (d.issues.length > 1 ? ' issues' : ' issue')].filter(Boolean).join(', '))}</p><label class="search">${I('find')}<input id="iq" inputmode="decimal" placeholder="Issue number" aria-label="Issue number" value="${esc(q)}"></label><div id="ires" style="margin-top:14px">${body()}</div>${d.info ? `<section><h2>About this series</h2>${about(d.info)}</section>` : ''}`, { full: true, title: s.name });
   const d2 = () => $('#ires', m.el).innerHTML = body(); m.el.addEventListener('input', e => { if (e.target.id === 'iq') { q = e.target.value.trim(); d2(); } });
   m.act = { pickissue: (_, o) => form(o, photo), pmore: () => { limit += 90; d2(); } };
@@ -505,7 +508,7 @@ async function still(c) {
 
 /* ---------- actions ---------- */
 const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
-const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.keyRow, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, finderOn, finderSheet, identifyMany, match });
+const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, finderOn, finderSheet, identifyMany, match });
 const A = {
   ...M.act, live: () => { camOff(); L.open(); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newspub: v => { S.newsPub = v; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
@@ -558,7 +561,7 @@ function render(keep) {
   $('#tabs').innerHTML = [['home', 'Home', 'home'], ['collection', 'Collection', 'col'], ['scan', 'Scan', 'scan'], ['vault', 'Grails', 'vault'], ['settings', 'Settings', 'gear']].map(([t, l, i]) => `<button data-act="tab" data-v="${t}" class="${t === 'scan' ? 'mid' : ''}" ${S.tab === t ? 'aria-current="page"' : ''}>${t === 'scan' ? `<span>${I(i)}</span>` : I(i)}${l}</button>`).join('');
   if (keep) { scrollTo(0, y); $$('#view .rail').forEach((r, i) => r.scrollLeft = rails[i] || 0); } else scrollTo(0, 0);
 }
-function go(t) { if (S.tab === 'scan' && t !== 'scan') camOff(); closeAll(); S.tab = t; render(); $('#view').focus({ preventScroll: true }); offerUpdate(); }
+function go(t) { if (S.tab === 'scan' && t !== 'scan') camOff(); closeAll(); S.tab = t; render(); if (t === 'scan') setTimeout(() => S.tab === 'scan' && L.warm(), 700); $('#view').focus({ preventScroll: true }); offerUpdate(); }
 
 async function sample() {
   const mk = (series, num, year, pub, grade, x = {}) => ({ id: crypto.randomUUID(), sample: 1, series, num: String(num), year, pub, grade, sales: [], chars: [], added: Date.now(), ...x });
@@ -607,6 +610,7 @@ async function loadMine() { try { S.items = await db.allItems(); Object.entries(
 async function load() {
   load.at = Date.now();
   const tick = () => { if (!stack.length && document.activeElement?.id !== 'colq') render(true); };
+  local('heat.json', { i: [] }).then(j => { M.setHeat(j); tick(); });
   local('keys.json', { rows: [] }).then(j => { M.setKeys(j.rows); tick(); });
   await Promise.all([rates().then(r => { S.fx = r; }), local('new.json', { issues: [] }).then(j => { S.fresh = { ...j, issues: j.issues.map(i => ({ ...i, cid: i.id, id: undefined, year: +(i.date || '').slice(0, 4) })) }; }), local('catalog.json', { series: [] }).then(j => { S.catalog = { ...j, series: j.series.filter(s => s.name && s.count) }; rebuild(); }), local('grails.json', {}).then(j => { S.grails = j; }), local('vault-covers.json', {}).then(j => { S.vaultImg = j; })].map(p => p.then(tick)));
   if (await fill(S.items).catch(() => 0)) tick();
@@ -615,7 +619,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v26';
+const VERSION = 'longbox-v27';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

@@ -1,7 +1,7 @@
-// NEW: Live values: the most expensive comic gets a gold frame | Prices stay glued to the comics when you move | Rough prices for old and key comics too | More comics and variant covers, added every day
+// NEW: Live values: small price stickers, so you can see your comics | The gold frame turns with the comic | Names and prices appear much sooner | Tilted comics are recognized | The camera gets ready as soon as you open Scan | Rough prices next to every issue in a series
 // Keeps the app working offline. Data and pages: network first. Covers: saved after first view.
-const V = 'longbox-v26', IMG = 'longbox-covers';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'js/badges.js', 'js/live.js', 'js/eyes.js', 'js/steady.js', 'js/ballpark.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
+const V = 'longbox-v27', IMG = 'longbox-covers';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'js/badges.js', 'js/live.js', 'js/eyes.js', 'js/turbo.js', 'js/steady.js', 'js/ballpark.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== IMG && !x.startsWith('longbox-eyes')).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 const trim = async () => { const c = await caches.open(IMG), k = await c.keys(); for (const r of k.slice(0, Math.max(0, k.length - 700))) await c.delete(r); };

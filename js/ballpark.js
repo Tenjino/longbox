@@ -10,13 +10,13 @@ const key = t => t.toLowerCase().replace(/^the /, '').replace(/[^a-z0-9]+/g, '')
 const HERO = /spider|x-men|batman|superman|avengers|hulk|iron man|captain|thor|daredevil|flash|green lantern|wonder woman|justice league|titans|fantastic four|detective|action comics|adventure|showcase|brave and|marvel|tales|journey|strange|world's finest|aquaman|hawkman|atom|metal men|sub-mariner|surfer|punisher|wolverine|venom|ghost rider/i;
 const BASE = [[1946, 350, 90], [1956, 110, 28], [1964, 55, 12], [1970, 18, 8], [1976, 10, 6], [1984, 6, 4], [1992, 4, 3], [9999, 3, 3]];
 const US = /marvel|^dc|timely|atlas|image|dark horse|idw|valiant|boom|dynamite|archie|oni|titan|fawcett|quality|fiction house|^ec|harvey|dell|gold key|charlton|mirage|skybound|vertigo|wildstorm|eclipse|warren/i;
-// row is the line from the key comics list: [id, series, number, year, who, how many comics that hero is in]
+// row says that a hero appears here for the first time. It is the line from the key comics list: [id, series, number, year, who, how many comics that hero is in]
 export function ballpark(o, row) {
   if (!o || /facsimile|reprint|true believers|omnibus|masterworks/i.test(`${o.series} ${o.variant || ''}`)) return o?.series ? 4 : null;
   const y = +o.year || +o.syear || 0, n = key(o.series || ''), num = String(o.num ?? '').trim(); if (!y) return null; if (!num || o.book) return 10;
   if (US.test(o.pub || '')) for (const d of [0, -1, 1]) for (const k of [n, n.replace(/^uncanny/, '')]) { const f = famous.get(`${k}|${num}|${y + d}`); if (f) return f; }
   const us = US.test(o.pub || ''), hero = us && HERO.test(o.series), b = BASE.find(x => y < x[0]); let v = hero ? b[1] : b[2]; if (y < 1980 && !us) v *= .5;
   const i = parseInt(num); if (i === 1) v *= y < 1956 ? 3.5 : y < 1970 ? 4 : y < 1984 ? 2.5 : 1.5; else if (i <= 10 && y < 1970) v *= 1.7;
-  if (row && us) v *= Math.min(y < 1984 ? 30 : 20, Math.max(1.5, (row[5] || 0) / (y < 1984 ? 70 : 140)));
+  if (row && us) v *= Math.min(y < 1984 ? 30 : 20, 1 + (row[5] || 0) / (y < 1984 ? 90 : 170));
   return v < 10 ? Math.round(v) : v < 100 ? Math.round(v / 5) * 5 : +v.toPrecision(2);
 }

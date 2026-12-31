@@ -27,6 +27,8 @@ export function more(x) {
   function setKeys(rows) { byId = new Map(); byName = new Map(); for (const r of rows || []) { byId.set(r[0], r); const k = nameKey(r[1]) + '|' + numKey(r[2]); byName.set(k, [...(byName.get(k) || []), r]); } }
   const and = l => l.length < 2 ? l[0] : l.slice(0, -1).join(', ') + ' and ' + l.at(-1);
   const keyRow = o => !o || !o.num || o.book ? null : (o.cid && byId.get(o.cid)) || (o.year ? (byName.get(nameKey(o.series) + '|' + numKey(o.num)) || []).find(r => Math.abs(r[3] - o.year) < 2) : null) || null;
+  // First appearances of lesser-known characters count a little in the rough prices
+  const heat = new Map(), setHeat = j => { let id = 0; (j.i || []).forEach((d, k) => heat.set(id += d, j.n[k])); }, rowFor = o => keyRow(o) || (o?.cid && !o.book && heat.has(o.cid) ? [o.cid, '', '', 0, [], heat.get(o.cid)] : null);
   // What makes this comic a key, in words, or ''
   function keyOf(o) {
     if (!o || !o.num || o.book || /facsimile|reprint|true believers/i.test(o.series + ' ' + (o.variant || ''))) return ''; const g = x.grailFor(o); if (g?.why) return g.why;
@@ -287,5 +289,5 @@ export function more(x) {
   const TOOLS = [['shop', 'Shop mode', 'shop', 0], ['boxes', 'Boxes', 'box', 1], ['prices', 'Prices', 'tag', 2], ['stats', 'Stats', 'chart', 3], ['badges', 'Badges', 'star', 1], ['top10', 'Top 10', 'top', 0], ['pull', 'Surprise', 'dice', 3], ['poster', 'Show off', 'show', 2]];
   const homeTop = () => S.items.length ? `${backupNote()}<div class="tools">${TOOLS.map(([a, l, i, c]) => `<button data-act="${a}"><span class="b${c}">${ic(i)}</span>${l}</button>`).join('')}</div>${forYou()}` : '';
   const act = { tray: openTray, shop, boxes, prices, stats, badges: showBadges, pull, poster, top10: () => { S.col.mode = 'top'; x.go('collection'); }, wish: (_, o) => wish(o), sell: (_, o) => sell(o), blater: () => { kv.set('backupLater', Date.now() + 864e5); render(true); } };
-  return { act, homeTop, almost, keyOf, keyRow, keyBox, setKeys, wishBtn, wanted, gotIt, boxInput, addBox, boxNames, fastCode, fastPhoto, trayBar, fromTray, openTray, condition, newBadges, details, ic, liveTray: async l => { for (const o of l) { const s = bySlug(o.ss); toTray({ o: s ? { ...await details(s, o.num, o.variant ? { variant: o.variant } : {}), ...(o.vn && o.img ? { img: o.img } : {}) } : o }); } drawTray(); } };
+  return { act, homeTop, almost, keyOf, keyRow, rowFor, setHeat, keyBox, setKeys, wishBtn, wanted, gotIt, boxInput, addBox, boxNames, fastCode, fastPhoto, trayBar, fromTray, openTray, condition, newBadges, details, ic, liveTray: async l => { for (const o of l) { const s = bySlug(o.ss); toTray({ o: s ? { ...await details(s, o.num, o.variant ? { variant: o.variant } : {}), ...(o.vn && o.img ? { img: o.img } : {}) } : o }); } drawTray(); } };
 }

@@ -95,5 +95,6 @@ if sys.argv[1] == 'join':
     for f in glob.glob('pack/vec-*') + glob.glob('pack/ids-*'): os.remove(f)
     def put(a, b, x): nm = f'{a}-{hashlib.sha256(x).hexdigest()[:8]}.{b}'; open('pack/' + nm, 'wb').write(x); files.append(nm); return nm
     if len(Q) > step - 10000: print('::warning::The list no longer fits in one file, the newest covers are left out'); Q = Q[:step - 10000]
-    vec, idf = put('vec', 'bin', head + Q.tobytes()), put('ids', 'json', ids); size = {f: os.path.getsize('pack/' + f) for f in ['ort-wasm-simd-threaded.wasm', 'det.onnx', 'emb.onnx', vec, idf]}
-    json.dump({'det': 'det.onnx', 'emb': 'emb.onnx', 'vec': vec, 'ids': idf, 'dim': W.shape[1], 'scale': 200, 'n': len(Q), 'pv': hashlib.sha256(W.tobytes()).hexdigest()[:8], 'size': size}, open('pack/eyes.json', 'w')); print(size)
+    vec, idf = put('vec', 'bin', head + Q.tobytes()), put('ids', 'json', ids); gpu = [os.path.basename(f) for f in glob.glob('pack/gpu-*.bin')][:1]  # the same model for the graphics chip (js/turbo.js)
+    size = {f: os.path.getsize('pack/' + f) for f in ['ort-wasm-simd-threaded.wasm', 'det.onnx', 'emb.onnx', vec, idf, *gpu]}
+    json.dump({'det': 'det.onnx', 'emb': 'emb.onnx', **({'gpu': gpu[0]} if gpu else {}), 'vec': vec, 'ids': idf, 'dim': W.shape[1], 'scale': 200, 'n': len(Q), 'pv': hashlib.sha256(W.tobytes()).hexdigest()[:8], 'size': size}, open('pack/eyes.json', 'w')); print(size)
