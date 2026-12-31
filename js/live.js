@@ -28,11 +28,12 @@ export function live(x) {
     const v = valueOf(it), key = keyOf(it); return { it, mine: !!mine, usd: far ? null : v.usd, rough: v.kind === 'guess', key };
   }
   function open() {
-    let stream = null, on = true, frozen = false, sent = 0, cum = [0, 0], base = null, last = null, W = 0, H = 0, list = [], tags = new Map(), seenAt = 0, info = null, slow = 0, asking = false, exact = false, view = []; const named = new Map();
+    let stream = null, on = true, frozen = false, sent = 0, cum = [0, 0], base = null, last = null, W = 0, H = 0, list = [], tags = new Map(), seenAt = 0, info = null, slow = 0, asking = false, blocked = false, exact = false, view = []; const named = new Map();
     const m = sheet(() => `<div class="lv"><video playsinline muted></video><canvas class="still" hidden></canvas><div class="ltags"></div><div class="ltop"><span class="lnum">Starting</span><b class="num lsum"></b></div><div class="lload"><p></p><span class="bar"><i></i></span></div><div class="lbot"><button class="btn" data-act="freeze">Freeze</button><button class="btn ask" data-act="lrest" hidden>Name the rest</button><button class="btn alt" data-act="alladd" hidden>Add them</button></div></div>`, { full: true, title: '', cls: 'lsheet' });
     const root = $('.lv', m.el), vid = $('video', root), still = $('.still', root), layer = $('.ltags', root), top = $('.lnum', root), sumEl = $('.lsum', root), load = $('.lload', root), src = () => frozen ? still : vid;
     const map = () => { const r = root.getBoundingClientRect(), k = Math.max(r.width / W, r.height / H); return [k, (r.width - W * k) / 2, (r.height - H * k) / 2]; };
     function state() {
+      if (blocked) { load.hidden = false; $('.bar', load).hidden = true; $('p', load).textContent = 'The camera is blocked. Allow the camera for this app, then open this again.'; top.textContent = 'No camera'; $('.lbot', root).hidden = true; return; }
       load.hidden = ready; if (!ready) { $('p', load).textContent = broken ? 'The live camera could not start. Check your internet and open it again.' : part ? `Getting the live camera ready. ${Math.round(part * 100)}% of ${mb} MB, only this once.` : 'Getting the live camera ready'; $('i', load).style.width = part * 100 + '%'; top.textContent = broken ? '' : 'One moment'; }
       else if (!list.length) { top.textContent = 'Point at your comics'; sumEl.textContent = ''; }
     }
@@ -52,7 +53,7 @@ export function live(x) {
         e.setAttribute('aria-label', known ? `${p.it.series} ${p.it.num}` : 'Not known yet');
       }
       for (const [id, e] of tags) if (!live.has(id)) { e.remove(); tags.delete(id); }
-      const got = shown.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.usd || 0), 0); if (ready) { top.textContent = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + money(s) : ''; }
+      const got = shown.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.usd || 0), 0); if (ready) { if (blocked) return; top.textContent = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + money(s) : ''; }
       const add = $('[data-act=alladd]', root), fresh = got.filter(t => !t.p.mine && t.state === 'sure').length; add.hidden = !fresh; add.textContent = `Add ${fresh}`;
       const rest = $('[data-act=lrest]', root), left = n - got.length; rest.hidden = !frozen || !left; rest.disabled = asking; rest.textContent = asking ? 'Asking' : left === 1 ? 'Name the last one' : `Name ${left} more`;
     }
@@ -109,7 +110,7 @@ export function live(x) {
       lrest: () => ask(view.filter(t => !t.p)),
       alladd: () => { const l = view.filter(t => t.p && !t.p.mine && t.state === 'sure').map(t => t.p.it); x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
     };
-    (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); } catch { top.textContent = 'The camera is not available here'; } tick(); })();
+    (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); } catch { blocked = true; state(); } tick(); })();
   }
   return { open, act: { live: open } };
 }
