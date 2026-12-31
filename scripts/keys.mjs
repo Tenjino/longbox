@@ -1,11 +1,11 @@
 // Builds data/keys.json: which issues are the first appearance of a well-known character, team or object. Comic Vine knows this per character.
 // usage: COMICVINE_KEY=... node scripts/keys.mjs
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 const KEY = process.env.COMICVINE_KEY, API = 'https://comicvine.gamespot.com/api/', wait = ms => new Promise(r => setTimeout(r, ms));
-async function cv(path, q) {
+async function cv(path, q, patient = 1) {
   const u = API + path + '/?' + new URLSearchParams({ api_key: KEY, format: 'json', ...q });
   for (let n = 0; n < 4; n++) {
-    try { const r = await fetch(u, { headers: { 'User-Agent': 'Longbox personal comic app' }, signal: AbortSignal.timeout(90000) }); if (r.ok) { const j = await r.json(); if (j.status_code === 1) return j; console.log(path, j.status_code, j.error); if (j.status_code === 107) await wait(6e5); } else { console.log(path, r.status); if (r.status === 420 || r.status === 429) await wait(6e5); } } catch (e) { console.log(path, e.message); }
+    try { const r = await fetch(u, { headers: { 'User-Agent': 'Longbox personal comic app' }, signal: AbortSignal.timeout(90000) }); if (r.ok) { const j = await r.json(); if (j.status_code === 1) return j; console.log(path, j.status_code, j.error); if (j.status_code === 107) { if (!patient) break; await wait(6e5); } } else { console.log(path, r.status); if (r.status === 420 || r.status === 429) { if (!patient) break; await wait(6e5); } } } catch (e) { console.log(path, e.message); }
     await wait(5000 * (n + 1));
   } throw Error('no answer from ' + path);
 }
@@ -22,13 +22,16 @@ for (const [path, pages, least] of [['characters', 185, 150]]) {
   } console.log(path, 'kept', kept);
 }
 const by = new Map(); for (const [id, name, n] of found.sort((a, b) => b[2] - a[2])) by.set(id, [...(by.get(id) || []), [name, n]]);
-const ids = [...by.keys()], rows = [];
+// Issues that are already in the list don't have to be looked up again, because the collector of covers needs those questions
+const rows = [], old = new Map((await readFile('data/keys.json', 'utf8').then(t => JSON.parse(t).rows).catch(() => [])).filter(r => r[0]).map(r => [r[0], r])), line = (id, name, num, year) => rows.push([id, name, num, year, by.get(id).slice(0, 4).map(c => c[0]), by.get(id)[0][1]]);
+for (const [id, r] of old) if (by.has(id)) line(id, r[1], r[2], r[3]);
+const ids = [...by.keys()].filter(id => !old.has(id)); console.log(rows.length, 'known,', ids.length, 'to look up');
 for (let i = 0; i < ids.length; i += 100) {
-  const j = await cv('issues', { filter: 'id:' + ids.slice(i, i + 100).join('|'), limit: 100, field_list: 'id,issue_number,cover_date,volume' }).catch(() => null);
-  for (const x of j?.results || []) if (x.volume && !FAKE.test(x.volume.name)) rows.push([x.id, x.volume.name, String(x.issue_number || ''), +(x.cover_date || '').slice(0, 4) || 0, by.get(x.id).slice(0, 4).map(c => c[0]), by.get(x.id)[0][1]]);
+  const j = await cv('issues', { filter: 'id:' + ids.slice(i, i + 100).join('|'), limit: 100, field_list: 'id,issue_number,cover_date,volume' }, 0).catch(() => null);
+  for (const x of j?.results || []) if (x.volume && !FAKE.test(x.volume.name)) line(x.id, x.volume.name, String(x.issue_number || ''), +(x.cover_date || '').slice(0, 4) || 0);
   await wait(1500);
 }
-for (const [name, num, year, who] of SURE) { const old = rows.find(x => x[1] === name && x[2] === num && Math.abs(x[3] - year) < 2); if (old) old[4].unshift(who); else rows.push([0, name, num, year, [who], 9999]); }
+for (const [name, num, year, who] of SURE) { const had = rows.find(x => x[1] === name && x[2] === num && Math.abs(x[3] - year) < 2); if (had) had[4] = [who, ...had[4].filter(w => w !== who)].slice(0, 5); else rows.push([0, name, num, year, [who], 9999]); }
 rows.sort((a, b) => b[5] - a[5]); console.log(rows.length, 'key issues'); for (const r of rows.slice(0, 40)) console.log(JSON.stringify(r));
 for (const t of ['Guy Gardner', 'Hawk', 'Punisher', 'Venom', 'Toxin', "B'wana Beast"]) console.log(t, JSON.stringify(rows.filter(r => r[4].includes(t))));
 { let last = 0; const i = [], n = []; for (const [id, k] of [...heat].sort((a, b) => a[0] - b[0])) { i.push(id - last); last = id; n.push(k); } console.log(i.length, 'first appearances for the rough prices'); if (i.length > 3000) await writeFile('data/heat.json', JSON.stringify({ i, n })); } // i: the ids, each as the step from the one before
