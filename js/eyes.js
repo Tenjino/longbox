@@ -51,7 +51,7 @@ function nearest(v) {
 const who = r => r.own ? { own: r.own } : { cid: ids.c[r.i], slug: slugs[ids.s[r.i]], num: ids.n[r.i], year: ids.y[r.i], twins: r.twins.map(i => ({ cid: ids.c[i], slug: slugs[ids.s[i]], num: ids.n[i], year: ids.y[i] })) };
 let tracks = [], next = 1, looks = 0, since = 0, moved = 0, was = false;
 // Every look at a comic counts. The looks are averaged per way of cutting it out, which is far more reliable than one look (tested on 3,000 practice photos).
-const judge = (r, n, cutOff) => { const m = r.s - r.s2; return (r.own ? r.s >= .58 && m >= .14 : cutOff ? r.s >= .5 && m >= .12 : r.s >= .45 && m >= (n > 1 ? .075 : .08) || n > 1 && r.s >= .48 && m >= .053) ? 'sure' : ''; };
+const judge = (r, n, cutOff, down) => { const m = r.s - r.s2; return (r.own ? r.s >= .58 && m >= .14 : cutOff || down ? r.s >= .56 && m >= .14 : r.s >= .45 && m >= (n > 1 ? .075 : .085) || n > 1 && r.s >= .48 && m >= .065) ? 'sure' : ''; };
 const WAYS = [['up', 0, 0], ['up', 1, 0], ['left', 0, -.1], ['right', 0, .1], ['slab', 3, 0], ['up', 2, 0], ['left', 1, -.1], ['right', 1, .1], ['slab', 4, 0], ['down', 0, 2]], SIDE = [['l', 0, 3], ['r', 0, 1], ['l', 1, 3], ['r', 1, 1], ['l', 2, 3], ['r', 2, 1]];
 const known = new Map(); // what the namer knows about each comic in the picture
 async function study(m) {
@@ -62,7 +62,7 @@ async function study(m) {
   const edge = m.edge, tell = () => { img.close(); other.postMessage({ k: 'named', id: m.id, ms: Math.round(performance.now() - now), tries: t.tries, n: t.n || 0, s: t.best?.s || 0, s2: t.best?.s2 || 0, state: t.st || (t.tries > 9 ? 'unknown' : 'looking'), ...(t.best ? who(t.best) : {}) }); };
   if (edge) { const r = nearest(v); if (!t.st && judge(r, 1, 1)) { t.best = r; t.st = 'sure'; t.way = 'edge'; t.n = 1; } return tell(); }
   const g = t.sums[way] ||= { n: 0, v: new Float32Array(DIM) };
-  g.n++; for (let d = 0; d < DIM; d++) g.v[d] += v[d]; const r = nearest(g.v.map(x => x / g.n)); t.tries++; const st = judge(r, g.n), rank = x => +(x === 'sure'); if (t.way === way || !t.best || rank(st) > rank(t.st) || rank(st) === rank(t.st) && r.s - r.s2 > t.best.s - t.best.s2) { t.best = r; t.st = st; t.way = way; t.n = g.n; }
+  g.n++; for (let d = 0; d < DIM; d++) g.v[d] += v[d]; const r = nearest(g.v.map(x => x / g.n)); t.tries++; const st = judge(r, g.n, 0, way === 'down'), rank = x => +(x === 'sure'); if (t.way === way || !t.best || rank(st) > rank(t.st) || rank(st) === rank(t.st) && r.s - r.s2 > t.best.s - t.best.s2) { t.best = r; t.st = st; t.way = way; t.n = g.n; }
   tell();
 }
 async function look(img, W, H, dx, dy, still) {
