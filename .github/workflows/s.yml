@@ -1,0 +1,12 @@
+name: Pictures for the simulation
+on: { push: { branches: [sim-pictures] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pillow && python get.py
+      - uses: actions/upload-artifact@v4
+        with: { name: sim, path: out, retention-days: 1 }
