@@ -1,0 +1,30 @@
+name: Covers for the camera
+# Collects more comics and their variant covers from Comic Vine, a little every minute, and starts itself again until it has everything.
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: ['scripts/covers.mjs', '.github/workflows/covers.yml'] }
+  schedule:
+    - cron: '41 4 * * 1'
+permissions: { contents: write, actions: write }
+concurrency: { group: covers, cancel-in-progress: true }
+jobs:
+  covers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Get what is already collected
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          u=https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git
+          git clone -q --depth 1 -b covers $u covers || { git init -q -b covers covers && git -C covers remote add origin $u; }
+          cd covers && git config user.name longbox-bot && git config user.email longbox-bot@users.noreply.github.com
+          git rev-parse -q --verify HEAD || git commit -q --allow-empty -m "Covers for the live camera"
+      - run: node scripts/covers.mjs covers 330
+        env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
+      - name: Go on if there is more
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: '[ "$(cat left.txt)" = 0 ] || gh workflow run covers.yml'

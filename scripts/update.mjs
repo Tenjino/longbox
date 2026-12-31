@@ -3,7 +3,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { VAULT, SERIES, slug } from '../js/data.js';
 const KEY = process.env.COMICVINE_KEY || '', UA = 'Longbox personal collection app';
-const PER = +(process.env.REQUESTS || 110), used = {}; // Comic Vine allows 200 an hour for each kind of request; the rest is left for the phone
+const PER = +(process.env.REQUESTS || 30), used = {}; // Comic Vine allows 200 an hour for each kind of request; the rest is for scripts/covers.mjs and the phone
 const read = async (f, d) => { try { return JSON.parse(await readFile(f, 'utf8')); } catch { return d; } };
 const write = (f, j) => writeFile(f, JSON.stringify(j));
 const wait = ms => new Promise(r => setTimeout(r, ms)), now = new Date().toISOString();
