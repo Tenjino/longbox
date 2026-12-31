@@ -224,12 +224,26 @@ function priceBox(it, v) {
     ${v.own ? `<div class="appsays"><span>The app says <b class="num">${app.usd != null ? (app.kind === 'guess' ? '~' : '') + money(app.usd) : 'nothing yet'}</b></span>${app.usd != null ? `<button class="mini" data-act="usemine" data-ref="${ref(it)}">Use this</button>` : ''}</div>` : ''}</div>
     <section class="check"><h2>Check the price yourself</h2><p class="soft" style="margin:2px 0 10px">Look it up in condition <b>${esc(it.grade || 'Raw')}</b>, then decide.</p><div class="shops">${worthLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div><button class="btn wide" style="margin-top:10px" data-act="setworth" data-ref="${ref(it)}">${v.own ? 'Change my price' : 'Set my price'}</button></section>`;
 }
+// The cover up close: pinch, drag and double tap work here and nowhere else
+function zoomView(o) {
+  const u = imgOf(o), m = sheet(() => `<div class="zoomer"><img src="${esc(u)}" alt="${esc(o.series)}${nn(o)} cover" referrerpolicy="no-referrer" draggable="false"></div><p class="zhint">Pinch or double tap to zoom</p>`, { full: true, title: '', cls: 'zsheet' });
+  const box = $('.zoomer', m.el), img = $('img', box), pts = new Map(); let s = 1, x = 0, y = 0, d0 = 0, s0 = 1, mid = null, tap = 0, moved = 0;
+  if (/\/scale_medium\//.test(u)) { const big = new Image(); big.referrerPolicy = 'no-referrer'; big.onload = () => { if (big.naturalWidth > img.naturalWidth) img.src = big.src; }; big.src = u.replace('/scale_medium/', '/original/'); }
+  const set = soft => { const w = box.clientWidth, h = box.clientHeight, r = (img.naturalWidth || 2) / (img.naturalHeight || 3), iw = Math.min(w, h * r) * s, ih = Math.min(h, w / r) * s, lx = Math.max(0, (iw - w) / 2), ly = Math.max(0, (ih - h) / 2); x = Math.max(-lx, Math.min(lx, x)); y = Math.max(-ly, Math.min(ly, y)); img.style.transition = soft ? 'transform .2s' : 'none'; img.style.transform = `translate(${x}px,${y}px) scale(${s})`; box.dataset.zoom = s.toFixed(2); $('.zhint', m.el).style.opacity = s > 1 ? 0 : 1; };
+  const at = e => { const b = box.getBoundingClientRect(); return [e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2]; };
+  const to = (n, [cx, cy], soft) => { n = Math.max(1, Math.min(6, n)); x = cx - (cx - x) * n / s; y = cy - (cy - y) * n / s; s = n; set(soft); };
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
+  box.addEventListener('pointerdown', e => { e.preventDefault(); try { box.setPointerCapture(e.pointerId); } catch { /* already gone */ } pts.set(e.pointerId, at(e)); moved = pts.size > 1 ? 99 : 0; if (pts.size === 2) { const t = two(); d0 = t.d; s0 = s; mid = t.c; } });
+  box.addEventListener('pointermove', e => { const p = pts.get(e.pointerId); if (!p) return; const q = at(e); pts.set(e.pointerId, q); if (pts.size === 1) { moved += Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]); if (s > 1) { x += q[0] - p[0]; y += q[1] - p[1]; set(); } } else if (pts.size === 2) { const t = two(); x += t.c[0] - mid[0]; y += t.c[1] - mid[1]; mid = t.c; to(s0 * t.d / (d0 || 1), t.c); } });
+  const up = e => { if (!pts.has(e.pointerId)) return; const p = pts.get(e.pointerId); pts.delete(e.pointerId); if (e.type === 'pointerup' && !pts.size && moved < 12) { if (Date.now() - tap < 320) { tap = 0; to(s > 1.1 ? 1 : 2.6, p, true); } else tap = Date.now(); } };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up); box.addEventListener('wheel', e => { e.preventDefault(); to(s * (e.deltaY < 0 ? 1.15 : .87), at(e)); }, { passive: false });
+}
 function openIssue(o) {
   let it = o.sales && o.id ? o : owned(o) || o;
   const m = sheet(() => {
     const live = S.items.find(i => i.id === it.id); if (live) it = live;
     const mine = !!live, g = grailFor(it), v = mine ? valueOf(it) : null, sales = [...((mine ? it.sales : g?.sales) || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    return `<div class="detail"><div>${cover(it)}</div><div><h2 style="font-size:24px">${esc(it.series)}${nn(it)}</h2><p class="soft">${esc([it.pub, it.year].filter(Boolean).join(', '))}</p>${it.name ? `<p style="margin-top:6px">${esc(it.name)}</p>` : ''}${M.keyOf(it) ? `<p class="keyline">${burst('KEY', 'kl')}<span>${esc(M.keyOf(it))}</span></p>` : ''}${it.variant ? `<p class="small" style="margin-top:6px">Variant: ${esc(it.variant)}</p>` : ''}</div></div>
+    return `<div class="detail"><div>${imgOf(it) ? `<button class="zoomin" data-act="zoom" data-ref="${ref(it)}" aria-label="Look at the cover up close">${cover(it, `<i class="mag">${I('find')}</i>`)}</button>` : cover(it)}</div><div><h2 style="font-size:24px">${esc(it.series)}${nn(it)}</h2><p class="soft">${esc([it.pub, it.year].filter(Boolean).join(', '))}</p>${it.name ? `<p style="margin-top:6px">${esc(it.name)}</p>` : ''}${M.keyOf(it) ? `<p class="keyline">${burst('KEY', 'kl')}<span>${esc(M.keyOf(it))}</span></p>` : ''}${it.variant ? `<p class="small" style="margin-top:6px">Variant: ${esc(it.variant)}</p>` : ''}</div></div>
     ${mine ? priceBox(it, v)
       : `<div class="stackb"><button class="btn" data-act="own" data-ref="${ref(it)}">${I('plus')}Add to my collection</button>${M.wishBtn(it)}</div><section><h2>What it's worth</h2><div class="shops">${worthLinks(it).map(([n, u]) => `<a class="btn alt" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join('')}</div></section>`}
     ${sales.length ? `<section><h2>${mine ? 'Sales' : 'Sales on record'}</h2>${sales.map((s, n) => `<div class="sale ${mine && gradeKey(s.grade) !== gradeKey(it.grade) ? 'dim' : ''}"><span><b class="num">${money(s.usd)}</b> <span class="soft">${both(s.usd)}</span><br><span class="small">${esc(s.grade)}, ${safe(s.url) ? `<a href="${safe(s.url)}" target="_blank" rel="noopener">${esc(s.venue)}</a>` : esc(s.venue)}${s.date ? ', ' + day(s.date) : ''}</span></span>${mine ? `<button class="icon" data-act="delsale" data-ref="${ref([it.id, s])}" aria-label="Delete this sale">${I('bin')}</button>` : ''}</div>`).join('')}</section>` : ''}
@@ -480,13 +494,13 @@ async function still(c) {
 }
 
 /* ---------- actions ---------- */
-const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls });
+const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
 const A = {
   ...M.act,
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newspub: v => { S.newsPub = v; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   usemine: async (_, o) => { const i = S.items.find(x => x.id === o.id); if (!i) return; i.mine = null; await db.putItem(i); track(); redraw(); toast('Using the app\'s price'); }, morecast: (_, o) => { S.allCast = o.cid; stack.at(-1).draw(); },
-  delsale: async (_, [id, s]) => { const it = S.items.find(i => i.id === id); it.sales = it.sales.filter(x => x !== s); await db.putItem(it); track(); redraw(); toast('Sale deleted'); },
+  zoom: (_, o) => zoomView(o), delsale: async (_, [id, s]) => { const it = S.items.find(i => i.id === id); it.sales = it.sales.filter(x => x !== s); await db.putItem(it); track(); redraw(); toast('Sale deleted'); },
   remove: (_, o) => ask('Remove this comic?', `${o.series}${o.num ? ' #' + o.num : ''} will be deleted from this phone.`, 'Remove', async () => { await db.delItem(o.id); photos.delete(o.id); S.items = S.items.filter(i => i.id !== o.id); track(); closeAll(); render(true); toast('Comic removed'); }),
   tog: v => { S.col[v] = !S.col[v]; redraw(); }, pubf: v => { S.col.pub = S.col.pub === v ? '' : v; redraw(); }, decf: v => { S.col.dec = S.col.dec === +v ? 0 : +v; S.col.year = 0; redraw(); }, yearf: v => { S.col.year = S.col.year === +v ? 0 : +v; redraw(); }, charf: v => { const c = S.col.chars; S.col.chars = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; redraw(); }, sortf: v => { S.col.sort = v; redraw(); },
   clearf: () => { Object.assign(S.col, { q: '', pub: '', dec: 0, year: 0, chars: [], first: false, variant: false, key: false, graded: false, unpriced: false }); redraw(); },
@@ -516,6 +530,10 @@ document.addEventListener('click', e => {
   const top = [...stack].reverse().find(s => s.act?.[act] && s.el.contains(b)); (top ? top.act[act] : A[act])?.(v, r && reg.get(r));
 });
 document.addEventListener('change', async e => { const t = e.target; if (t.dataset.set) setPref(t.dataset.set, t.dataset.set === 'cols' ? +t.value : t.value); if (t.id === 'restore' && t.files[0]) restore(t.files[0]); if (t.id === 'pfile' && t.files[0] && S.fast) { for (const f of [...t.files]) { try { await M.fastPhoto(grab(await createImageBitmap(f, { imageOrientation: 'from-image' }), 3200)); } catch { toast('One picture could not be opened'); } } t.value = ''; } else if (t.id === 'pfile' && t.files[0]) { try { still(grab(await createImageBitmap(t.files[0], { imageOrientation: 'from-image' }), 3200)); } catch { toast('That picture could not be opened'); } t.value = ''; } });
+// The app itself never zooms. iPhones ignore the page setting for this, so the gestures are stopped here too.
+for (const t of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && !e.target.closest?.('.zoomer')) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
 document.addEventListener('input', e => { if (e.target.id === 'colq') { S.col.q = e.target.value; paint($('#colgrid'), gridHTML()); } });
 document.addEventListener('load', e => { if (e.target.tagName === 'IMG') e.target.naturalWidth > 2 ? e.target.classList.add('ok') : e.target.remove(); }, true);
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
@@ -586,7 +604,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v21';
+const VERSION = 'longbox-v22';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

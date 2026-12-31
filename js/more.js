@@ -1,6 +1,7 @@
 // The extra tools: fast scan tray, key comics, backup reminder, price list, condition helper, boxes, stats, badges, shop mode, sets, selling, random comic and the poster.
 // app.js hands over its own helpers in x, so this file never touches storage or pages in a second way.
 import { valueOf, decade, gradeKey } from './value.js';
+import { pin } from './badges.js';
 import { seriesFile, seriesInfo, issueInfo, search, build, parse, byBarcode, match, bySlug, sameName, canHave } from './find.js';
 import { finderOn, identify } from './finder.js';
 
@@ -218,16 +219,44 @@ export function more(x) {
   }
 
   /* ---------- badges ---------- */
+  const COL = ['#ffd21f', '#19b5f1', '#ff7a4d', '#5fd694', '#a678f0'];
   function badges() {
-    const l = S.items.filter(i => !i.sample), n = l.length, slabs = l.filter(i => gradeKey(i.grade) !== 'Raw').length, keys = l.filter(i => keyOf(i)).length, firsts = l.filter(i => String(i.num) === '1').length, vars = l.filter(i => i.variant).length, top = Math.max(0, ...l.map(usd)), decs = new Set(l.map(i => decade(i.year)).filter(Boolean)).size, old = Math.min(9999, ...l.filter(i => i.year).map(i => i.year)), runs = new Map(); l.forEach(i => runs.set(nameKey(i.series), (runs.get(nameKey(i.series)) || 0) + 1)); const run = Math.max(0, ...runs.values()), dc = l.filter(i => i.pub === 'DC').length, mv = l.filter(i => i.pub === 'Marvel').length, full = (sets || []).filter(s => !s.miss.length).length;
-    const B = (id, face, name, text, have, goal, c) => ({ id, face, name, text, have: Math.min(have, goal), goal, c, got: have >= goal });
-    return [B('c1', '1', 'The first one', 'Add a comic', n, 1, 0), B('c50', '50', 'A good pile', 'Own 50 comics', n, 50, 1), B('c100', '100', 'Short box', 'Own 100 comics', n, 100, 2), B('c250', '250', 'Long box', 'Own 250 comics', n, 250, 3), B('c500', '500', 'Two long boxes', 'Own 500 comics', n, 500, 0), B('c1000', '1K', 'The archive', 'Own 1,000 comics', n, 1000, 1),
-      B('key1', 'KEY', 'Key finder', 'Own a key comic', keys, 1, 2), B('key10', '10', 'Key hunter', 'Own 10 key comics', keys, 10, 3), B('set1', '✓', 'Full house', 'Complete a set', full, 1, 0), B('set5', '5✓', 'Set master', 'Complete 5 sets', full, 5, 1), B('slab', 'CGC', 'In a case', 'Own a graded comic', slabs, 1, 2), B('slab10', '10', 'Case closed', 'Own 10 graded comics', slabs, 10, 3),
-      B('old60', '60s', 'Time traveler', 'Own a comic from the 1960s or older', old < 1970 ? 1 : 0, 1, 0), B('dec6', '6', 'Every decade', 'Own comics from 6 decades', decs, 6, 1), B('no1', '#1', 'Number ones', 'Own 10 first issues', firsts, 10, 2), B('run10', '10', 'Loyal reader', 'Own 10 of one series', run, 10, 3), B('both', 'M+D', 'Both worlds', 'Own 20 Marvel and 20 DC', Math.min(dc, mv), 20, 0), B('var', 'VAR', 'Different cover', 'Own 10 variant covers', vars, 10, 1), B('val100', '$', 'Big fish', 'Own a comic worth $100', Math.floor(top), 100, 2), B('safe', '♥', 'Safe and sound', 'Save a backup', kv.get('backupAt', 0) ? 1 : 0, 1, 3)];
+    const l = S.items.filter(i => !i.sample), n = l.length, some = f => l.filter(f).length, runs = new Map(), names = new Set(); l.forEach(i => { runs.set(nameKey(i.series), (runs.get(nameKey(i.series)) || 0) + 1); x.who(i).chars.forEach(c => names.add(c)); });
+    const slabs = some(i => gradeKey(i.grade) !== 'Raw'), keys = some(i => keyOf(i)), top = Math.floor(Math.max(0, ...l.map(usd))), decs = new Set(l.map(i => decade(i.year)).filter(Boolean)).size, old = Math.min(9999, ...l.filter(i => i.year).map(i => i.year)), run = Math.max(0, ...runs.values()), full = (sets || []).filter(s => !s.miss.length).length, party = Math.max(0, ...l.map(i => i.cast?.length || 0));
+    let k = 0; const B = (id, art, tag, name, text, have, goal) => ({ id, art, tag, name, text, have: Math.min(have, goal), goal, bg: COL[k++ % 5], got: have >= goal });
+    return [B('c1', 'c1', '1', 'The first one', 'Add a comic', n, 1), B('c50', 'c50', '50', 'A good pile', 'Own 50 comics', n, 50), B('c100', 'c100', '100', 'Short box', 'Own 100 comics', n, 100), B('c250', 'c250', '250', 'Long box', 'Own 250 comics', n, 250), B('c500', 'c500', '500', 'Two long boxes', 'Own 500 comics', n, 500), B('c1000', 'c1000', '1,000', 'The archive', 'Own 1,000 comics', n, 1000),
+      B('key1', 'key1', 'KEY', 'Key finder', 'Own a key comic', keys, 1), B('key10', 'key10', '10', 'Key hunter', 'Own 10 key comics', keys, 10), B('set1', 'set1', 'FULL', 'Full house', 'Complete a set', full, 1), B('set5', 'set5', '5 SETS', 'Set master', 'Complete 5 sets', full, 5), B('slab', 'slab', 'CGC', 'In a case', 'Own a graded comic', slabs, 1), B('slab10', 'slab10', '10', 'Case closed', 'Own 10 graded comics', slabs, 10),
+      B('old60', 'old60', '1960s', 'Time traveler', 'Own a comic from the 1960s or older', old < 1970 ? 1 : 0, 1), B('dec6', 'dec6', '6', 'Every decade', 'Own comics from 6 decades', decs, 6), B('no1', 'no1', '10', 'Number ones', 'Own 10 first issues', some(i => String(i.num) === '1'), 10), B('run10', 'run10', '10', 'Loyal reader', 'Own 10 of one series', run, 10), B('both', 'both', '20 + 20', 'Both worlds', 'Own 20 Marvel and 20 DC comics', Math.min(some(i => i.pub === 'DC'), some(i => i.pub === 'Marvel')), 20), B('var', 'var', '10', 'Different cover', 'Own 10 variant covers', some(i => i.variant), 10),
+      B('val100', 'val100', '$100', 'Big fish', 'Own a comic worth $100', top, 100), B('chest', 'chest', '$1,000', 'Treasure chest', 'Own a collection worth $1,000', Math.floor(sum(l)), 1000), B('tag50', 'tag', '50', 'Price detective', 'Have a checked price on 50 comics', some(i => valueOf(i, true).usd != null), 50), B('box50', 'label', '50', 'Everything in its place', 'Put 50 comics in your boxes', some(i => i.box), 50), B('wish5', 'heart', '5', 'Dream big', 'Put 5 comics on your wish list', wishes().length, 5),
+      B('crowd', 'crowd', '100', 'Who\'s who', 'Own comics with 100 different characters', names.size, 100), B('clash', 'clash', 'WOW', 'Packed pages', 'Own a comic with 30 characters in it', party, 30), B('safe', 'safe', 'SAFE', 'Safe and sound', 'Save a backup', kv.get('backupAt', 0) ? 1 : 0, 1)];
   }
-  const COL = ['#ffd21f', '#19b5f1', '#ff7a4d', '#5fd694'];
-  function showBadges() { const m = sheet(() => { const l = badges(), got = l.filter(b => b.got); return `<p style="font-size:18px"><b class="num">${got.length}</b> of ${l.length} earned</p><div class="badges">${[...got, ...l.filter(b => !b.got).sort((a, b) => b.have / b.goal - a.have / a.goal)].map(b => `<div class="${b.got ? '' : 'no'}">${burst(b.face, 'bd', b.got ? COL[b.c] : '')}<b>${b.name}</b><small>${b.text}</small>${b.got ? '' : `<span class="bar" style="display:block;--p:${COL[b.c]}"><i style="width:${b.have / b.goal * 100}%"></i></span><small class="num">${b.have} of ${b.goal}</small>`}</div>`).join('')}</div>`; }, { full: true, title: 'Badges' }); kv.set('badges', badges().filter(b => b.got).map(b => b.id)); if (!sets) findSets(setsKey).then(() => stack.includes(m) && m.draw()); }
-  function newBadges() { const seen = kv.get('badges', null), got = badges().filter(b => b.got); if (seen) { const fresh = got.filter(b => !seen.includes(b.id)); if (!fresh.length || stack.length > 1) return; toast(`New badge: ${fresh.at(-1).name}!`, 4000); } kv.set('badges', [...new Set([...(seen || []), ...got.map(b => b.id)])]); }
+  // One badge for each hero and team you collect. It grows from one star to three.
+  const STEP = [3, 10, 25];
+  function fans(kind) {
+    const m = new Map(); for (const i of S.items) if (!i.sample) for (const c of x.who(i)[kind]) m.set(c, [...(m.get(c) || []), i]);
+    const used = new Set(), pic = i => /^(https:|blob:|data:image)/.test(x.imgOf(i)) ? x.imgOf(i) : '';
+    return [...m].filter(([, l]) => l.length > 2).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).slice(0, kind === 'chars' ? 15 : 6).map(([who, l]) => {
+      const level = STEP.filter(s => l.length >= s).length, named = i => nameKey(i.series).includes(nameKey(who.replace(/ \(.*/, ''))), has = [...l].filter(pic).sort((a, b) => used.has(pic(a)) - used.has(pic(b)) || named(b) - named(a) || (a.cast?.length || 99) - (b.cast?.length || 99))[0], img = has ? pic(has) : ''; used.add(img);
+      return { id: `ch:${who}:${level}`, who, level, img: esc(img), art: 'c1', bg: COL[who.length % 5], tag: String(l.length), name: [, `${who} fan`, `${who} superfan`, `${who} legend`][level], text: `${l.length} comics with ${kind === 'chars' ? who : 'the ' + who}`, have: l.length, goal: STEP[level] || l.length, got: true };
+    });
+  }
+  const every = () => [...badges(), ...fans('chars'), ...fans('teams')];
+  let shown = [];
+  function showBadges() {
+    const cell = b => { shown.push(b); return `<button class="${b.got ? '' : 'no'}" data-act="onebadge" data-v="${shown.length - 1}">${pin(b, b.got ? 1 : b.have / b.goal)}<b>${esc(b.name)}</b><small class="num">${b.got ? b.who ? `${b.have} comics` : '' : `${b.have.toLocaleString('en-US')} of ${b.goal.toLocaleString('en-US')}`}</small></button>`; };
+    const m = sheet(() => { shown = []; const l = badges(), got = l.filter(b => b.got), left = l.filter(b => !b.got).sort((a, b) => b.have / b.goal - a.have / a.goal), ch = fans('chars'), tm = fans('teams');
+      return `<p style="font-size:18px"><b class="num">${got.length + ch.length + tm.length}</b> badges earned</p>${ch.length ? `<section><h2>Your heroes</h2><p class="soft">Own 3, 10 or 25 comics with a character for one, two or three stars.</p><div class="badges">${ch.map(cell).join('')}</div></section>` : ''}${tm.length ? `<section><h2>Your teams</h2><div class="badges">${tm.map(cell).join('')}</div></section>` : ''}<section><h2>Achievements</h2><div class="badges">${got.map(cell).join('') || '<p class="soft">Add your first comic to earn one.</p>'}</div></section>${left.length ? `<section><h2>Still to earn</h2><div class="badges">${left.map(cell).join('')}</div></section>` : ''}`; }, { full: true, title: 'Badges' });
+    m.act = { onebadge: v => oneBadge(shown[+v]) }; kv.set('badges', every().filter(b => b.got).map(b => b.id)); if (!sets) findSets(setsKey).then(() => stack.includes(m) && m.draw());
+  }
+  function oneBadge(b) {
+    const more = b.who && b.level < 3 ? b.goal - b.have : 0;
+    const m = sheet(() => `<div class="onebadge">${pin(b, b.got ? 1 : b.have / b.goal)}<h2>${esc(b.name)}</h2><p>${esc(b.text)}${b.got && !b.who ? '. Done!' : ''}</p>${b.got ? more ? `<p class="soft">${plural(more, 'more comic')} for ${b.level + 1} stars.</p>` : '' : `<p class="soft num">${b.have.toLocaleString('en-US')} of ${b.goal.toLocaleString('en-US')} so far.</p>`}${b.who ? `<button class="btn wide" data-act="theirs">Show these comics</button>` : ''}</div>`, { title: '' });
+    m.act = { theirs: () => { Object.assign(S.col, { mode: 'all', q: '', pub: '', dec: 0, year: 0, chars: [b.who], first: false, variant: false, key: false, graded: false, unpriced: false }); x.go('collection'); } };
+  }
+  function newBadges() {
+    const seen = kv.get('badges', null), got = every().filter(b => b.got); if (seen) { const fresh = got.filter(b => !seen.includes(b.id)); if (!fresh.length || stack.length > 1) return; const b = fresh.at(-1); toast('', 4500); $('#toast').innerHTML = `<div class="won">${pin(b)}<span><b>${fresh.length > 1 ? `${fresh.length} new badges!` : 'New badge!'}</b><br>${esc(b.name)}</span></div>`; }
+    kv.set('badges', [...new Set([...(seen || []), ...got.map(b => b.id)])]);
+  }
 
   /* ---------- sell ---------- */
   function sell(i) {

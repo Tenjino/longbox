@@ -1,12 +1,13 @@
-// NEW: Filters now show who is really in each comic | Pick an exact year | Covers no longer blink | The app's price and your own price, side by side
+// NEW: Badges with real drawings, and new ones for your heroes and teams | Tap a cover to look at it up close | The app itself no longer zooms by accident
 // Keeps the app working offline. Data and pages: network first. Covers: saved after first view.
-const V = 'longbox-v21', IMG = 'longbox-covers';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
+const V = 'longbox-v22', IMG = 'longbox-covers';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'js/badges.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== IMG).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 const trim = async () => { const c = await caches.open(IMG), k = await c.keys(); for (const r of k.slice(0, Math.max(0, k.length - 700))) await c.delete(r); };
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url); if (r.method !== 'GET') return;
+  if (r.destination === 'image' && u.origin !== location.origin && u.pathname.includes('/original/')) return;
   if (r.destination === 'image' && u.origin !== location.origin) return e.respondWith(caches.open(IMG).then(async c => { const hit = await c.match(r.url); if (hit) return hit; const n = await fetch(r); if (n.ok || n.type === 'opaque') { c.put(r.url, n.clone()); if (Math.random() < .05) e.waitUntil(trim()); } return n; }));
   if (u.origin !== location.origin || u.pathname.endsWith('/sw.js')) return;
   if (/\/(fonts|vendor|icons)\//.test(u.pathname)) return e.respondWith(caches.match(r).then(h => h || fetch(r).then(n => { const k = n.clone(); caches.open(V).then(c => c.put(r, k)); return n; })));
