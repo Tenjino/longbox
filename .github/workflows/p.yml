@@ -1,0 +1,11 @@
+name: Cover probe
+on: { push: { branches: [cover-probe] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node p.mjs
+        env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
