@@ -5,7 +5,7 @@ jobs:
   part:
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    strategy: { fail-fast: false, matrix: { k: [0, 1, 2] } }
+    strategy: { fail-fast: false, matrix: { k: [0, 1, 2, 3, 4, 5] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -14,7 +14,7 @@ jobs:
         with: { ref: eyes-models, path: models }
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q pillow numpy onnxruntime opencv-python-headless && python aug.py ${{ matrix.k }} 3 main
+      - run: pip install -q pillow numpy onnxruntime opencv-python-headless && python aug.py ${{ matrix.k }} 6 main
       - uses: actions/upload-artifact@v4
         with: { name: 'aug${{ matrix.k }}', path: out }
   join:
@@ -24,4 +24,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
       - run: |
-          cd out && ls -la && git init -q -b eyes-aug && git config user.name longbox-bot && git config user.email longbox-bot@users.noreply.github.com && git add -A && git commit -qm "Practice" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" eyes-aug
+          cd out && ls -la && git init -q -b eyes-aug2 && git config user.name longbox-bot && git config user.email longbox-bot@users.noreply.github.com && git add -A && git commit -qm "Practice" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" eyes-aug2

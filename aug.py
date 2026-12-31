@@ -7,7 +7,7 @@ for f in sorted(glob.glob(main+'/data/series/*.json')):
     d=json.load(open(f))
     for x in d['issues']:
         if x[4]: rows.append((x[0],d['base']+x[4]))
-rows=random.sample(rows,15000)[k::n];rng=np.random.default_rng(k);random.seed(k)
+random.shuffle(rows);rows=rows[15000:63000][k::n];rng=np.random.default_rng(k);random.seed(k)
 so=o.SessionOptions();so.intra_op_num_threads=4;s=o.InferenceSession('models/dino.onnx',so)
 M=np.array([.485,.456,.406],np.float32);D=np.array([.229,.224,.225],np.float32)
 def get(r):
