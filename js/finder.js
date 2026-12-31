@@ -27,6 +27,17 @@ export async function finderConnect(key) { key = key.trim(); if (!/^[\w.\-]{20,}
 export async function identify(photo) {
   const [, type, data] = /^data:([^;]+);base64,(.+)$/s.exec(photo) || []; if (!data) throw Error('photo');
   const o = JSON.parse((/\{[\s\S]*\}/.exec(await call(kv.get('gkey', ''), [{ inlineData: { mimeType: type, data } }, { text: ASK }], { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0 })) || ['{}'])[0]);
-  if (!o.found || !o.series) return null;
+  return tidy(o);
+}
+const tidy = o => {
+  if (!o?.found || !o.series) return null;
   return { name: String(o.series).trim(), num: (/\d+(\.\d+)?/.exec(o.number || '') || [''])[0].replace(/^0+(?=\d)/, ''), year: +o.cover_year || 0, start: +o.series_start_year || 0, pub: o.publisher || '', variant: /^(none|standard|n\/a|regular)?$/i.test((o.variant || '').trim()) ? '' : o.variant.trim(), grade: (/\d+(\.\d)?/.exec(o.cgc_grade || '') || [''])[0] };
+};
+// Many comics in one look: the live camera puts the covers it does not know on one numbered sheet
+const MANY = { type: 'ARRAY', items: { type: 'OBJECT', properties: { place: { type: 'INTEGER' }, ...SCHEMA.properties }, required: ['place', ...SCHEMA.required] } };
+export async function identifyMany(photo, n) {
+  const [, type, data] = /^data:([^;]+);base64,(.+)$/s.exec(photo) || []; if (!data) throw Error('photo');
+  const ask = `This sheet shows ${n} photos of comic books. Under each photo is a red label with its place, 1 to ${n}. Answer for every place, one entry each. For each photo: ` + ASK.replace('This photo shows the cover of one comic book or collected edition. ', '');
+  const l = JSON.parse((/\[[\s\S]*\]/.exec(await call(kv.get('gkey', ''), [{ inlineData: { mimeType: type, data } }, { text: ask }], { responseMimeType: 'application/json', responseSchema: MANY, temperature: 0 })) || ['[]'])[0]), out = Array(n).fill(null);
+  for (const o of l) if (o.place >= 1 && o.place <= n) out[o.place - 1] = tidy(o); return out;
 }

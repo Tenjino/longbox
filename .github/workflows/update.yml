@@ -25,6 +25,8 @@ jobs:
         run: test "$(grep -o 'longbox-v[0-9]*' js/app.js | head -1)" = "$(grep -o 'longbox-v[0-9]*' sw.js | head -1)"
       - name: Collect the app
         run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json && node scripts/library.mjs _site
+      - name: Add the eyes of the live camera
+        run: git clone -q --depth 1 -b eyes-pack https://github.com/${{ github.repository }}.git _eyes && mkdir -p _site/eyes && mv _eyes/* _site/eyes/ && ls -la _site/eyes
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }
@@ -59,6 +61,8 @@ jobs:
         run: test "$(grep -o 'longbox-v[0-9]*' js/app.js | head -1)" = "$(grep -o 'longbox-v[0-9]*' sw.js | head -1)"
       - name: Collect the app
         run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json && node scripts/library.mjs _site
+      - name: Add the eyes of the live camera
+        run: git clone -q --depth 1 -b eyes-pack https://github.com/${{ github.repository }}.git _eyes && mkdir -p _site/eyes && mv _eyes/* _site/eyes/ && ls -la _site/eyes
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

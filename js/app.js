@@ -4,8 +4,9 @@ import { valueOf, appValue, decade, worthLinks, parseSales, gradeKey, median } f
 import { rates, news, local } from './api.js';
 import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, onlyOne, withNumber, canHave, fromCover, byBarcode, match, bySlug, connected, connect, disconnect, total as listed } from './find.js';
 import { readBarcode, liveReader, readCover, numberFrom } from './scan.js';
-import { finderOn, finderOff, finderConnect, identify } from './finder.js';
+import { finderOn, finderOff, finderConnect, identify, identifyMany } from './finder.js';
 import { more } from './more.js';
+import { live } from './live.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -427,7 +428,7 @@ function ask(title, text, yes, fn) { const m = sheet(() => `<p>${esc(text)}</p><
 
 /* ---------- scanner ---------- */
 let cam = { stream: null, on: false, msg: '' }; S.fast = kv.get('fast', 0);
-const scan = () => `${band('Scan', 5)}<div class="seg" role="group" aria-label="How to scan" style="margin:0 0 12px">${[[0, 'One by one'], [1, 'Fast scan']].map(([v, l]) => `<button data-act="fast" data-v="${v}" aria-pressed="${!!S.fast === !!v}">${l}</button>`).join('')}</div><div id="traybar" ${S.fast ? '' : 'hidden'}>${M.trayBar()}</div><div class="cam" id="cam" style="margin-top:0"><video id="vid" playsinline muted hidden></video><div class="idle" id="idle"><span style="width:56px;display:block">${I('scan')}</span><b style="font-size:20px">Point at the barcode or the cover</b><button class="btn" style="background:var(--hero);color:var(--heroink)" data-act="camon">Open camera</button></div><div class="msg" id="cmsg" role="status" hidden></div></div>
+const scan = () => `${band('Scan', 5)}<div class="seg" role="group" aria-label="How to scan" style="margin:0 0 12px">${[[0, 'One by one'], [1, 'Fast scan']].map(([v, l]) => `<button data-act="fast" data-v="${v}" aria-pressed="${!!S.fast === !!v}">${l}</button>`).join('')}</div><button class="golive" data-act="live"><span>${I('cam')}</span><span><b>Live values</b><small>See the price on top of every comic</small></span></button><div id="traybar" ${S.fast ? '' : 'hidden'}>${M.trayBar()}</div><div class="cam" id="cam" style="margin-top:0"><video id="vid" playsinline muted hidden></video><div class="idle" id="idle"><span style="width:56px;display:block">${I('scan')}</span><b style="font-size:20px">Point at the barcode or the cover</b><button class="btn" style="background:var(--hero);color:var(--heroink)" data-act="camon">Open camera</button></div><div class="msg" id="cmsg" role="status" hidden></div></div>
   <div class="stackb"><button class="btn" data-act="shoot" id="shoot" hidden>${I('cam')}Take the picture</button><label class="btn alt">${I('pic')}${S.fast ? 'Use photos, many at once' : 'Use a photo'}<input type="file" id="pfile" accept="image/*" ${S.fast ? 'multiple' : ''} hidden></label><button class="btn alt" data-act="addmanual">${I('find')}Look it up by name</button></div>
   <section><h2>${S.fast ? 'How fast scan works' : 'For the best scan'}</h2><p class="soft" style="margin-top:4px">${S.fast ? 'Hold one barcode after another in front of the camera. One beep means it is in the tray, a low beep means it needs a look later, and three beeps mean a key comic. For comics without a barcode, tap "Take the picture" and carry on. Nothing joins your collection until you open the tray and add it.</p><p class="soft" style="margin-top:8px">' : ''}Newer comics have a barcode with 5 small digits beside it. Those digits give the exact issue, cover and printing. For older comics, fill the frame with the front cover.</p></section>`;
 const say = t => { const e = $('#cmsg'); if (e) { e.hidden = !t; e.textContent = t; } };
@@ -495,8 +496,9 @@ async function still(c) {
 
 /* ---------- actions ---------- */
 const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
+const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, openIssue, photos, bySlug, build, details: M.details, toTray: M.liveTray, finderOn, finderSheet, identifyMany, match });
 const A = {
-  ...M.act,
+  ...M.act, live: () => { camOff(); L.open(); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newspub: v => { S.newsPub = v; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   usemine: async (_, o) => { const i = S.items.find(x => x.id === o.id); if (!i) return; i.mine = null; await db.putItem(i); track(); redraw(); toast('Using the app\'s price'); }, morecast: (_, o) => { S.allCast = o.cid; stack.at(-1).draw(); },
@@ -604,7 +606,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v22';
+const VERSION = 'longbox-v23';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

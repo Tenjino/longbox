@@ -286,5 +286,5 @@ export function more(x) {
   const TOOLS = [['shop', 'Shop mode', 'shop', 0], ['boxes', 'Boxes', 'box', 1], ['prices', 'Prices', 'tag', 2], ['stats', 'Stats', 'chart', 3], ['badges', 'Badges', 'star', 1], ['top10', 'Top 10', 'top', 0], ['pull', 'Surprise', 'dice', 3], ['poster', 'Show off', 'show', 2]];
   const homeTop = () => S.items.length ? `${backupNote()}<div class="tools">${TOOLS.map(([a, l, i, c]) => `<button data-act="${a}"><span class="b${c}">${ic(i)}</span>${l}</button>`).join('')}</div>${forYou()}` : '';
   const act = { tray: openTray, shop, boxes, prices, stats, badges: showBadges, pull, poster, top10: () => { S.col.mode = 'top'; x.go('collection'); }, wish: (_, o) => wish(o), sell: (_, o) => sell(o), blater: () => { kv.set('backupLater', Date.now() + 864e5); render(true); } };
-  return { act, homeTop, almost, keyOf, keyBox, setKeys, wishBtn, wanted, gotIt, boxInput, addBox, boxNames, fastCode, fastPhoto, trayBar, fromTray, openTray, condition, newBadges, details, ic };
+  return { act, homeTop, almost, keyOf, keyBox, setKeys, wishBtn, wanted, gotIt, boxInput, addBox, boxNames, fastCode, fastPhoto, trayBar, fromTray, openTray, condition, newBadges, details, ic, liveTray: async l => { for (const o of l) { const s = bySlug(o.ss); toTray({ o: s ? await details(s, o.num) : o }); } drawTray(); } };
 }
