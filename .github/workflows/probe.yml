@@ -1,0 +1,13 @@
+name: Eyes probe
+on: { push: { branches: [eyes], paths: ['probe.py', '.github/workflows/probe.yml'] } }
+permissions: { contents: write }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q pillow && python probe.py
+      - run: |
+          cd out && git init -q -b eyes-models && git config user.name longbox-bot && git config user.email longbox-bot@users.noreply.github.com && find . -size +95M -name '*.onnx' -delete; git add -A && git commit -qm "Models" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" eyes-models
