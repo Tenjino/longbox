@@ -167,7 +167,7 @@ const jobs = [], spare = [], breath = () => new Promise(r => { const c = new Mes
 async function pump() {
   if (going) return; going = true;
   for (let n = 1; jobs.length || spare.length; n++) {
-    if (spare.length && (!jobs.length || n % 5 === 0)) await spare.shift()().catch(() => {});
+    if (spare.length && (!jobs.length || n % 3 === 0)) await spare.shift()().catch(() => {});
     else { const l = jobs.splice(0, fast ? 6 : 1); await study(l).catch(x => { for (const m of l) other.postMessage({ k: 'named', id: m.id, lost: 1 }); post('fail', { what: 'name', why: String(x?.message || x).slice(0, 200) }); }); }
     await breath();
   } going = false;
