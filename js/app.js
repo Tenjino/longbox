@@ -335,9 +335,9 @@ function worthForm(it) {
   m.el.addEventListener('click', e => { const n = e.target.closest?.('[data-site]')?.dataset.site, f = $('#w-src', m.el); if (n && f && !f.value) f.value = n; });
   m.act = { wmode: v => { mode = v; found = null; m.draw(); },
     parse: () => { found = parseSales($('#w-text', m.el).value, it, S.fx.rates).map(s => ({ ...s, on: s.likely && gradeKey(s.grade) === gradeKey(it.grade) })); if (!found.length) { found = null; return toast('No prices found in that text'); } m.draw(); mid(); },
-    savemid: () => { const l = picked(); l.length ? save({ usd: median(l.map(s => s.usd)), src: `Middle of ${l.length} eBay ${l.length > 1 ? 'sales' : 'sale'}`, date: today() }, 'Worth saved') : toast('Tick at least one sale'); },
+    savemid: () => { const l = picked(); l.length ? save({ usd: median(l.map(s => s.usd)), src: `Middle of ${l.length} eBay ${l.length > 1 ? 'sales' : 'sale'}`, date: today() }, 'Price saved') : toast('Tick at least one sale'); },
     clearw: () => save(null, 'Using the app\'s price'),
-    savew: () => { const p = parseFloat($('#w-price', m.el).value.replace(/,/g, '.').replace(/[^\d.]/g, '')); if (!(p > 0)) return toast('Type the price first'); save({ usd: p / S.fx.rates[$('#w-cur', m.el).value], src: $('#w-src', m.el).value.trim() || 'Set by you', date: today() }, 'Worth saved'); } };
+    savew: () => { const p = parseFloat($('#w-price', m.el).value.replace(/,/g, '.').replace(/[^\d.]/g, '')); if (!(p > 0)) return toast('Type the price first'); save({ usd: p / S.fx.rates[$('#w-cur', m.el).value], src: $('#w-src', m.el).value.trim() || 'Set by you', date: today() }, 'Price saved'); } };
 }
 
 function openRun(r) {
@@ -551,7 +551,7 @@ async function fill(list) {
     if (!i.year && !i.ss && +i.num > 10 && +i.num < 105 && /^showcase presents /i.test(i.series)) { i.series = 'Showcase'; i.year = +i.num < 85 ? 1956 + Math.floor((+i.num - 1) / 6) : 1970; i.ss = 'showcase-1956'; i.syear = 1956; i.redate = 1; }
     if (!i.year && i.syear && (i.book || !i.num || /facsimile/i.test(i.series))) { i.year = i.syear; await db.putItem(i); n++; }
     await build(S.catalog.series); const cur = i.ss && bySlug(i.ss); if (cur && !i.cid && !i.redate && !canHave(cur, i.num)) i.ss = '';
-    if (!i.ss && !i.year) { const near = S.items.find(o => o !== i && o.cid && nkey(o.series) === nkey(i.series) && Math.abs(o.num - i.num) < 25); if (near) { i.ss = near.ss; i.syear = near.syear; } }
+    if (!i.cid && !i.year) { const near = S.items.find(o => o !== i && o.cid && nkey(o.series) === nkey(i.series) && Math.abs(o.num - i.num) < 25); if (near) { i.ss = near.ss; i.syear = near.syear; } }
     if (!i.ss) { const s0 = i.year ? resolve(i.series, i.year) || onlyOne(i.series, i.num) : sameName(i.series).filter(s => canHave(s, i.num)).sort((a, b) => (b.count || 0) - (a.count || 0))[0]; if (!s0) continue; if (i.year && i.year < s0.year) i.year = 0; i.ss = s0.slug; i.syear = s0.year; } else { const now = bySlug(i.ss); if (now && now.slug !== i.ss) i.ss = now.slug; }
     const d = await seriesFile(i.ss), x = d?.issues.find(x => String(x[1]) === String(i.num)); if (!x ) continue; if (i.redate && x[3]) { i.year = 0; delete i.redate; }
     i.cid ||= x[0]; i.name ||= x[2]; i.year ||= +(x[3] || '').slice(0, 4); if (!i.img && x[4]) i.img = d.base + x[4]; await db.putItem(i); n++;
