@@ -549,6 +549,8 @@ async function fill(list) {
     if (i.img && i.cid && i.year) continue;
     // A cover that says "Showcase presents ..." is an issue of Showcase, and a book or facsimile without a date came out when its series did
     if (!i.year && !i.ss && +i.num > 10 && +i.num < 105 && /^showcase presents /i.test(i.series)) { i.series = 'Showcase'; i.year = +i.num < 85 ? 1956 + Math.floor((+i.num - 1) / 6) : 1970; i.ss = 'showcase-1956'; i.syear = 1956; i.redate = 1; }
+    // The covers already said Green Lantern Corps from #201, but the series kept its old name until #206
+    if (!i.cid && +i.num > 200 && +i.num < 206 && /^(the )?green lantern corps$/i.test(i.series)) { i.series = 'Green Lantern'; i.ss = 'green-lantern-1960'; i.syear = 1960; i.year = 1986; i.redate = 1; }
     if (!i.year && i.syear && (i.book || !i.num || /facsimile/i.test(i.series))) { i.year = i.syear; await db.putItem(i); n++; }
     await build(S.catalog.series); const cur = i.ss && bySlug(i.ss); if (cur && !i.cid && !i.redate && !canHave(cur, i.num)) i.ss = '';
     if (!i.cid && !i.year) { const near = S.items.find(o => o !== i && o.cid && nkey(o.series) === nkey(i.series) && Math.abs(o.num - i.num) < 25); if (near) { i.ss = near.ss; i.syear = near.syear; } }
@@ -584,7 +586,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v20';
+const VERSION = 'longbox-v21';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
