@@ -1,6 +1,6 @@
-// NEW: The app is now called Boxdive, with a new icon | A cleaner look: one set of tool icons and a new heading font | The daily price check now says clearly when it is done for today | A new comic gets its real price by itself, right after you add it
+// NEW: The daily price check now does up to 150 comics a day, so your whole collection fits in one day
 // Keeps the app working offline. Data and pages: network first. Covers: saved after first view.
-const V = 'longbox-v34', IMG = 'longbox-covers';
+const V = 'longbox-v35', IMG = 'longbox-covers';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'js/badges.js', 'js/live.js', 'js/eyes.js', 'js/turbo.js', 'js/steady.js', 'js/ballpark.js', 'js/check.js', 'js/daily.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== IMG && !x.startsWith('longbox-eyes')).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

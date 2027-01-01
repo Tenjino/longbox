@@ -2,7 +2,7 @@
 // Every comic's own page in the PriceCharting guide is opened with the user's free Google key. Small changes are saved. Big ones are never saved without asking.
 import { lookPrice, pageOpened, finderOn } from './finder.js';
 import { appValue, gradeKey } from './value.js';
-const PER_DAY = 40, GAP = 7000, WEEK = 7 * 864e5;
+const PER_DAY = 150, GAP = 7000, WEEK = 7 * 864e5;
 export function daily(x) {
   const { S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, ref, render, I } = x, today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const get = () => { const d = kv.get('daily', {}); return { day: '', n: 0, stop: '', log: [], odd: [], ...d }; }, put = d => kv.set('daily', d), on = () => S.set.daily !== 0;
