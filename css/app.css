@@ -288,3 +288,5 @@ h2{font:400 19px/1.2 Bowlby,Impact,sans-serif}.npart h2,.sh h2{font-size:20px}
 .tools{background:var(--panel);border-radius:6px;padding:8px 4px;gap:2px}.tools button{min-height:82px;align-content:center;gap:6px;color:var(--ink);border-radius:5px}.tools button:active{background:var(--line)}
 .tools span{width:36px;height:36px;border:0;outline:0;box-shadow:none;background:none;color:var(--ink)}[data-look=midnight] .tools span{color:#ffd21f}.tools svg{width:30px;height:30px}
 .lbl{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.acct{display:flex;align-items:center;gap:13px;width:100%;text-align:left;margin-top:12px;padding:14px;background:var(--panel);border-radius:5px}.acct i{flex:none;width:14px;height:14px;border-radius:50%;background:#2fb36b}.acct.bad i{background:#ffb000}.acct span{min-width:0}.acct b{display:block;overflow-wrap:anywhere}.acct small{display:block;color:var(--soft);font-size:14.5px;line-height:1.35;margin-top:2px}.acct.big{margin:0 0 10px}
+.acbad,.acok{margin-top:14px;padding:11px 13px;border-left:5px solid #e4232e;background:var(--panel);font-weight:600}.acok{border-color:#2fb36b}

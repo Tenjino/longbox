@@ -10,6 +10,7 @@ import { live } from './live.js';
 import { ballpark } from './ballpark.js';
 import { check } from './check.js';
 import { daily } from './daily.js';
+import { account } from './account.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -126,7 +127,7 @@ function home() {
   const rail = p => pub(p).length ? `<div class="pubhead ${p}"><b>${p}</b><span class="soft">${pub(p).length} new ${pub(p).length > 1 ? 'issues' : 'issue'}</span></div><div class="rail">${pub(p).map(i => tile(i, { sticker: false, label: `${esc(i.series)}${nn(i)}${owned(i) ? '<small>You have it</small>' : ''}` })).join('')}</div>` : '';
   return `<div class="hero">${wall()}<div class="row"><span class="brand"><img src="icons/icon-192.png" alt="">${APP}</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${checked() < n ? '<small class="abt">about</small> ' : ''}${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${checked()} with a checked price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`
-    : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>${D.note()}${M.homeTop()}
+    : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>${U.user() ? '' : '<button class="btn alt" style="margin-left:10px;background:none;color:inherit;border:2px solid currentColor" data-act="account">I have an account</button>'}`}</div>${D.note()}${M.homeTop()}
   <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
   ${newsPart('comics', 'Comic books')}${newsPart('screen', 'Movies, series and events')}
   <p class="soft small" style="margin-top:24px">Issue data and covers from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Series, issue numbers and barcodes from the <a href="https://www.comics.org" target="_blank" rel="noopener">Grand Comics Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ${stamp(S.fresh.updated)}</p>`;
@@ -199,12 +200,12 @@ function vault() {
 
 function settings() {
   const s = S.set, opt = (k, o) => `<select data-set="${k}" id="set-${k}" aria-label="${k}">${o.map(([v, l]) => `<option value="${v}" ${String(s[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `${band('Settings', 11)}
+  return `${band('Settings', 11)}${U.setting()}
   <div class="set"><label for="set-cur"><b>Currency</b></label>${opt('cur', [['ILS', 'Shekel ₪'], ['USD', 'Dollar $'], ['EUR', 'Euro €'], ['GBP', 'Pound £']])}</div>
   <p class="soft small">1 dollar is ${SYM[s.cur === 'USD' ? 'ILS' : s.cur]}${S.fx.rates[s.cur === 'USD' ? 'ILS' : s.cur].toFixed(2)} (rate from ${day(S.fx.date)}).</p>
   <div class="set"><label for="set-cols"><b>Covers per row</b></label>${opt('cols', [[2, '2'], [3, '3'], [4, '4']])}</div>
   <section><h2>Look</h2><div class="looks">${[['newsstand', 'Newsstand', '#ffd21f', '#fff'], ['midnight', 'Midnight', '#ffd21f', '#1a1426'], ['pop', 'Pop', '#e4232e', '#e9f7ff']].map(([v, l, h, b]) => `<button data-act="look" data-v="${v}" aria-pressed="${s.look === v}"><i style="--h:${h};--b:${b}"></i>${l}</button>`).join('')}</div></section>
-  <section><h2>Backup</h2><p class="soft" style="margin-top:4px">Your collection is stored only on this phone. Save a backup now and then so you never lose it.</p><div class="stackb"><button class="btn" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept="application/json,.json" hidden></label></div></section>
+  <section><h2>Backup</h2><p class="soft" style="margin-top:4px">${U.user() ? 'Your account already keeps everything safe. A file is an extra copy, for example once a month.' : 'Your collection is stored only on this phone. Create an account, or save a backup now and then, so you never lose it.'}</p><div class="stackb"><button class="btn" data-act="backup">Save a backup</button><label class="btn alt">Restore a backup<input type="file" id="restore" accept="application/json,.json" hidden></label></div></section>
   <section><h2>Photo finder</h2><div class="set"><span>Names a comic from its photo</span><b>${finderOn() ? 'On' : 'Off'}</b></div><button class="btn ${finderOn() ? 'alt' : ''} wide" style="margin-top:14px" data-act="finder">${finderOn() ? 'Manage' : 'Turn on'}</button></section>
   <section><h2>Comic Vine</h2><div class="set"><span>Live lookup of every comic</span><b>${connected() ? 'On' : 'Off'}</b></div><button class="btn ${connected() ? 'alt' : ''} wide" style="margin-top:14px" data-act="connect">${connected() ? 'Manage' : 'Connect your key'}</button></section>
   <section><h2>Live camera</h2>${L.how() ? `<div class="set"><span>${L.how().split('|')[0]}<small class="soft" style="display:block">${L.how().split('|')[1]}</small></span></div>` : ''}<label class="set" style="cursor:pointer"><span>Ask Google about unknown comics<small class="soft" style="display:block">Happens by itself while the camera is on. Needs the photo finder.</small></span><input type="checkbox" data-set="auto" ${S.set.auto === 0 ? '' : 'checked'} style="width:26px;height:26px"></label></section>
@@ -524,18 +525,20 @@ setRough(o => ballpark(o, M.rowFor(o)));
 const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, trayItems: M.trayItems, dropTray: M.dropTray, sureTray: M.sureTray, openTray: M.openTray, beep: M.beep, finderOn, finderSheet, identifyMany, match });
 const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn, I, ref, render, valueOf, keyOf: M.keyOf, rowFor: M.rowFor, field, pop, redraw: () => redraw(), finderSheet, form, track, grab, bySlug, build, match, details: M.details, otherCovers, fromCode: M.fromCode, names: L.names, issueInfo });
 const D = daily({ S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, ref, render, I, track, keep: C.keep });
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const U = account({ S, kv, db, $, esc, sheet, stack, pop, closeAll, toast, ask, plural, render, photos, cover, nn, field, inp, track });
 const A = {
-  ...M.act, ...C.act, ...D.act, live: v => { camOff(); L.open(v); },
+  ...M.act, ...C.act, ...D.act, ...U.act, live: v => { camOff(); L.open(v); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newsby: v => { const [k, p] = v.split(':'); newsBy[k] = p; kv.set('newsby', newsBy); delete newsMore[k]; render(true); }, newsmore: k => { newsMore[k] = (newsMore[k] || 5) + 8; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   usemine: async (_, o) => { const i = S.items.find(x => x.id === o.id); if (!i) return; i.mine = null; await db.putItem(i); track(); redraw(); toast('Using the app\'s price'); }, morecast: (_, o) => { S.allCast = o.cid; stack.at(-1).draw(); },
   zoom: (_, o) => zoomView(o), delsale: async (_, [id, s]) => { const it = S.items.find(i => i.id === id); it.sales = it.sales.filter(x => x !== s); await db.putItem(it); track(); redraw(); toast('Sale deleted'); },
-  remove: (_, o) => ask('Remove this comic?', `${o.series}${o.num ? ' #' + o.num : ''} will be deleted from this phone.`, 'Remove', async () => { await db.delItem(o.id); photos.delete(o.id); S.items = S.items.filter(i => i.id !== o.id); track(); closeAll(); render(true); toast('Comic removed'); }),
+  remove: (_, o) => ask('Remove this comic?', `${o.series}${o.num ? ' #' + o.num : ''} will be removed from your collection.${U.user() ? ' You can bring it back later, in Settings, Your account.' : ''}`, 'Remove', async () => { await db.delItem(o.id); photos.delete(o.id); S.items = S.items.filter(i => i.id !== o.id); track(); closeAll(); render(true); toast('Comic removed'); }),
   tog: v => { S.col[v] = !S.col[v]; redraw(); }, pubf: v => { S.col.pub = S.col.pub === v ? '' : v; redraw(); }, decf: v => { S.col.dec = S.col.dec === +v ? 0 : +v; S.col.year = 0; redraw(); }, yearf: v => { S.col.year = S.col.year === +v ? 0 : +v; redraw(); }, charf: v => { const c = S.col.chars; S.col.chars = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; redraw(); }, sortf: v => { S.col.sort = v; redraw(); },
   clearf: () => { Object.assign(S.col, { q: '', pub: '', dec: 0, year: 0, chars: [], first: false, variant: false, key: false, graded: false, unpriced: false, worthy: false }); redraw(); },
   look: v => { setPref('look', v); }, connect: () => connectSheet(), finder: () => finderSheet(), camon: camOn, fast: v => { S.way = +v; S.fast = +(S.way === 1); kv.set('fast', S.way); camOff(); cam.last = ''; render(true); }, shoot: () => { const v = $('#vid'); if (!v?.videoWidth) return; if (S.way > 1) { const c = grab(v, 2400); camOff(); render(true); return S.way === 2 ? C.fromPhotos([c]) : C.slab(c); } if (S.fast) { v.animate?.([{ opacity: .2 }, { opacity: 1 }], 250); M.fastPhoto(grab(v, 1920)); } else still(grab(v, 1800)); },
   sample, unsample: async () => { for (const i of S.items.filter(i => i.sample)) await db.delItem(i.id); S.items = S.items.filter(i => !i.sample); kv.set('hist', []); track(); render(true); toast('Sample comics removed'); },
-  wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. Save a backup first if you may want them back.`, 'Delete all', async () => { await db.clearAll(); M.fromTray(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
+  wipe: () => ask('Delete everything?', `All ${S.items.length} comics, photos and sales will be deleted from this phone. ${U.user() ? 'Your account keeps its copy, and you will be signed out.' : 'Save a backup first if you may want them back.'}`, 'Delete all', async () => { if (U.user()) await U.signOut(); await db.clearAll(); M.fromTray(); S.items = []; photos.clear(); kv.set('hist', []); render(true); toast('Collection deleted'); }),
   refresh: async () => { toast('Checking for updates'); const f = kv.get('news', null); if (f) { f.at = 0; kv.set('news', f); } await load(true); await checkVersion(); if (nextV) { offerUpdate.no = ''; go('home'); offerUpdate(); } else toast('Up to date'); },
   backup: async () => { const text = JSON.stringify({ app: 'longbox', v: 1, at: new Date().toISOString(), items: S.items, photos: Object.fromEntries(Object.entries(await db.allPhotos()).filter(([k]) => !k.startsWith('tray-'))), hist: kv.get('hist', []), upc: kv.get('upc', {}), wish: kv.get('wish', []), boxes: M.boxNames(), badges: kv.get('badges', []) }), name = `longbox-backup-${today()}.json`; const file = new File([text], name, { type: 'application/json' });
     try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return saved(); } const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); saved(); } catch (e) { if (e?.name !== 'AbortError') toast('Backup was not saved'); } },
@@ -633,15 +636,15 @@ async function load() {
   S.news = await news(); S.ready = true; tick(); track();
 }
 document.documentElement.dataset.look = S.set.look;
-await loadMine(); await tidy(); render(); await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
+await loadMine(); await tidy(); U.start(Promise.resolve()); render(); await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v35';
+const VERSION = 'longbox-v36';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
   try {
     const t = await (await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })).text(), v = /longbox-v\d+/.exec(t)?.[0]; nextV = v && v !== VERSION ? v : '';
-    const notes = (/^\/\/ NEW: (.+)$/m.exec(t)?.[1] || '').split(' | ').filter(Boolean); $('#up-n').innerHTML = notes.length ? `What's new:<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : 'A newer version of Longbox is ready. Your comics stay exactly as they are.'; offerUpdate();
+    const notes = (/^\/\/ NEW: (.+)$/m.exec(t)?.[1] || '').split(' | ').filter(Boolean); $('#up-n').innerHTML = notes.length ? `What's new:<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : 'A newer version is ready. Your comics stay exactly as they are.'; offerUpdate();
   } catch { /* offline */ }
 }
 // Only on the main page and never over an open form. "Not Now" keeps it away until the app is opened again.
