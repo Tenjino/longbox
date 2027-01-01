@@ -9,6 +9,7 @@ import { more } from './more.js';
 import { live } from './live.js';
 import { ballpark } from './ballpark.js';
 import { check } from './check.js';
+import { daily } from './daily.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -125,7 +126,7 @@ function home() {
   const rail = p => pub(p).length ? `<div class="pubhead ${p}"><b>${p}</b><span class="soft">${pub(p).length} new ${pub(p).length > 1 ? 'issues' : 'issue'}</span></div><div class="rail">${pub(p).map(i => tile(i, { sticker: false, label: `${esc(i.series)}${nn(i)}${owned(i) ? '<small>You have it</small>' : ''}` })).join('')}</div>` : '';
   return `<div class="hero">${wall()}<div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${checked() < n ? '<small class="abt">about</small> ' : ''}${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${checked()} with a checked price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`
-    : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>${M.homeTop()}
+    : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>${D.note()}${M.homeTop()}
   <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
   ${newsPart('comics', 'Comic books')}${newsPart('screen', 'Movies, series and events')}
   <p class="soft small" style="margin-top:24px">Issue data and covers from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Series, issue numbers and barcodes from the <a href="https://www.comics.org" target="_blank" rel="noopener">Grand Comics Database</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ${stamp(S.fresh.updated)}</p>`;
@@ -207,6 +208,7 @@ function settings() {
   <section><h2>Photo finder</h2><div class="set"><span>Names a comic from its photo</span><b>${finderOn() ? 'On' : 'Off'}</b></div><button class="btn ${finderOn() ? 'alt' : ''} wide" style="margin-top:14px" data-act="finder">${finderOn() ? 'Manage' : 'Turn on'}</button></section>
   <section><h2>Comic Vine</h2><div class="set"><span>Live lookup of every comic</span><b>${connected() ? 'On' : 'Off'}</b></div><button class="btn ${connected() ? 'alt' : ''} wide" style="margin-top:14px" data-act="connect">${connected() ? 'Manage' : 'Connect your key'}</button></section>
   <section><h2>Live camera</h2>${L.how() ? `<div class="set"><span>${L.how().split('|')[0]}<small class="soft" style="display:block">${L.how().split('|')[1]}</small></span></div>` : ''}<label class="set" style="cursor:pointer"><span>Ask Google about unknown comics<small class="soft" style="display:block">Happens by itself while the camera is on. Needs the photo finder.</small></span><input type="checkbox" data-set="auto" ${S.set.auto === 0 ? '' : 'checked'} style="width:26px;height:26px"></label></section>
+  ${D.setting()}
   <section><h2>Updates</h2><div class="set"><span>New issues</span><span class="soft">${day(S.fresh.updated) || 'Not yet'}</span></div><div class="set"><span>Series with full issue lists</span><span class="soft">${S.catalog.series.length || 'Not yet'}</span></div><button class="btn alt wide" style="margin-top:14px" data-act="refresh">Check for updates</button></section>
   <section>${S.items.some(i => i.sample) ? '<button class="btn alt wide" data-act="unsample">Remove sample comics</button>' : ''}<button class="btn danger wide" data-act="wipe" ${S.items.length ? '' : 'disabled'}>Delete my collection</button></section>
   <p class="soft small" style="margin-top:20px">Record sales from <a href="https://www.cgcgrading.com" target="_blank" rel="noopener">CGC</a> and the source shown on each sale. Issue data from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Worth is a guide, not an appraisal.</p>`;
@@ -519,10 +521,11 @@ async function still(c) {
 /* ---------- actions ---------- */
 const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
 setRough(o => ballpark(o, M.rowFor(o)));
-const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, trayItems: M.trayItems, dropTray: M.dropTray, openTray: M.openTray, beep: M.beep, finderOn, finderSheet, identifyMany, match });
+const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, trayItems: M.trayItems, dropTray: M.dropTray, sureTray: M.sureTray, openTray: M.openTray, beep: M.beep, finderOn, finderSheet, identifyMany, match });
 const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn, I, ref, render, valueOf, keyOf: M.keyOf, rowFor: M.rowFor, field, pop, redraw: () => redraw(), finderSheet, form, track, grab, bySlug, build, match, details: M.details, otherCovers, fromCode: M.fromCode, names: L.names, issueInfo });
+const D = daily({ S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, ref, render, I, track, keep: C.keep });
 const A = {
-  ...M.act, ...C.act, live: v => { camOff(); L.open(v); },
+  ...M.act, ...C.act, ...D.act, live: v => { camOff(); L.open(v); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newsby: v => { const [k, p] = v.split(':'); newsBy[k] = p; kv.set('newsby', newsBy); delete newsMore[k]; render(true); }, newsmore: k => { newsMore[k] = (newsMore[k] || 5) + 8; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   usemine: async (_, o) => { const i = S.items.find(x => x.id === o.id); if (!i) return; i.mine = null; await db.putItem(i); track(); redraw(); toast('Using the app\'s price'); }, morecast: (_, o) => { S.allCast = o.cid; stack.at(-1).draw(); },
@@ -630,9 +633,9 @@ async function load() {
   S.news = await news(); S.ready = true; tick(); track();
 }
 document.documentElement.dataset.look = S.set.look;
-await loadMine(); await tidy(); render(); await load(); casts();
+await loadMine(); await tidy(); render(); await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v31';
+const VERSION = 'longbox-v32';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

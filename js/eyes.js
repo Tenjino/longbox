@@ -11,11 +11,17 @@ async function file(name, total, tell) {
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; tell(n, total); }
   const blob = new Blob(parts); await c?.put(url, new Response(blob, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => {}); return blob.arrayBuffer();
 }
+// The list of covers grows and is a big download, so a new one is fetched once a day at most. The one on the phone keeps working in between.
+async function newest(writer) {
+  const c = await caches.open(STORE).catch(() => null), box = base + 'eyes.saved', old = await c?.match(box).then(r => r?.json()).catch(() => null);
+  if (old && Date.now() - old.at < 20 * 36e5 && (await Promise.all([old.info.det, old.info.vec, old.info.ids].map(n => c.match(base + n)))).every(Boolean)) return old.info;
+  try { const info = await (await fetch(base + 'eyes.json', { cache: 'no-cache' })).json(); if (writer) await c?.put(box, new Response(JSON.stringify({ at: Date.now(), info }))).catch(() => {}); return info; } catch (e) { if (old) return old.info; throw e; }
+}
 async function load(o) {
-  base = o.base; role = o.role; const gpu = role === 'name' && o.gpu && await chip(o); other = o.port; other.onmessage = e => heard(e.data); const info = await (await fetch(base + 'eyes.json', { cache: 'no-cache' })).json(), rt = 'ort-wasm-simd-threaded.wasm', find = role === 'find', want = find ? [rt, info.det] : [gpu && info.gpu ? info.gpu : info.emb, info.vec, info.ids], every = [rt, info.det, info.emb, info.gpu, info.vec, info.ids].filter(Boolean), all = [rt, info.det, info.emb, info.vec, info.ids], got = {};
+  base = o.base; role = o.role; const gpu = role === 'name' && o.gpu && await chip(o); other = o.port; other.onmessage = e => heard(e.data); const info = await newest(role === 'find'), rt = 'ort-wasm-simd-threaded.wasm', find = role === 'find', want = find ? [rt, info.det] : [gpu && info.gpu ? info.gpu : info.emb, info.vec, info.ids], every = [rt, info.det, info.emb, info.gpu, info.vec, info.ids].filter(Boolean), all = [rt, info.det, info.emb, info.vec, info.ids], got = {};
   const tell = n => (a, b) => { got[n] = Math.min(a, b); post('load', { role, got: Object.values(got).reduce((t, x) => t + x, 0), all: all.reduce((t, n) => t + (info.size[n] || 1), 0) }); };
   const files = Promise.all(want.map(n => file(n, info.size[n] || 1, tell(n)))); files.catch(() => {}); let f, w;
-  if (find) { f = await files; w = f.shift(); other.postMessage({ k: 'core', w }); caches.open(STORE).then(async c => { for (const k of await c.keys()) if (!every.some(n => k.url.endsWith('/' + n))) c.delete(k); }).catch(() => {}); } else { w = await core; f = await files; }
+  if (find) { f = await files; w = f.shift(); other.postMessage({ k: 'core', w }); caches.open(STORE).then(async c => { for (const k of await c.keys()) if (![...every, 'eyes.saved'].some(n => k.url.endsWith('/' + n))) c.delete(k); }).catch(() => {}); } else { w = await core; f = await files; }
   const start = async b => { ort ||= await import(new URL('ort.wasm.min.mjs', base).href); ort.env.wasm.numThreads = 1; ort.env.wasm.wasmBinary = w; ort.env.wasm.wasmPaths = base; ort.env.logLevel = 'error'; return ort.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); };
   if (find) det = await start(f[0]); else {
     const v = f[1]; DIM = info.dim; N = info.n; SC = info.scale; mean = new Float32Array(v, 0, RAW); proj = new Float32Array(v, RAW * 4, RAW * DIM); vec = new Int8Array(v, (RAW + RAW * DIM) * 4, N * DIM); ids = JSON.parse(new TextDecoder().decode(f[2])); slugs = ids.slugs;
@@ -90,6 +96,11 @@ const who = r => r.own ? { own: r.own } : { cid: ids.c[r.i], slug: slugs[ids.s[r
 let tracks = [], gone = [], next = 1, looks = 0, since = 0, moved = 0, was = false;
 // Every look at a comic counts. The looks are averaged per way of cutting it out, which is far more reliable than one look (tested on 3,000 practice photos).
 const judge = (r, n, cutOff, down) => { const m = r.s - r.s2; return (r.own ? r.s >= .58 && m >= .14 || r.s >= .5 && m >= .18 : cutOff || down ? r.s >= .56 && m >= .14 : r.s >= .45 && m >= (n > 1 ? .075 : .085) || n > 1 && r.s >= .48 && m >= .065) ? 'sure' : ''; };
+// How many ways of looking agree with the answer, and how many were asked
+const votes = t => { const l = Object.values(t.votes || {}), w = t.best && (t.best.own || ids.c[t.best.i]), tw = t.best ? t.best.twins.map(i => ids.c[i]) : []; return { ask: l.length, yes: l.filter(v => v === w || tw.includes(v)).length }; };
+// A weak name: it passed, but a comic that is not in the library can score like this too. It gets more looks, and is never collected without a second opinion.
+// Tested with 68 covers hidden from the library: most false names were weak, and most true ones get strong after a few looks.
+const weakly = t => t.best && t.st === 'sure' && !t.best.own && t.way !== 'edge' && (m => m < .1 || t.best.s < .57 && m < .13 || t.tries < 2 && m < .12)(t.best.s - t.best.s2) ? 1 : 0;
 const known = new Map(); // what the namer knows about each comic in the picture
 async function study(l) { // several comics at once. With only a few to do, each one is looked at in several ways straight away.
   const now = performance.now(), many = fast ? Math.max(1, Math.floor(6 / l.length)) : 1, plan = [];
@@ -108,12 +119,13 @@ async function study(l) { // several comics at once. With only a few to do, each
   use.forEach(([m, kind, way, n], i) => {
     const t = m.know, r = rs[i]; if (m.fresh && kind === 'sum') return;
     // A look that clearly shows another comic starts this one over
-    if (kind === 'again') { if (t.best && judge(r, 1, m.edge) === 'sure' && (r.own || ids.c[r.i]) !== (t.best.own || ids.c[t.best.i]) && !r.twins.some(i => ids.c[i] === ids.c[t.best.i])) { t.sums = {}; t.best = null; t.st = ''; t.tries = 0; m.fresh = 1; } return; }
+    if (kind === 'again') { if (t.best && judge(r, 1, m.edge) === 'sure' && (r.own || ids.c[r.i]) !== (t.best.own || ids.c[t.best.i]) && !r.twins.some(i => ids.c[i] === ids.c[t.best.i])) { t.sums = {}; t.votes = {}; t.best = null; t.st = ''; t.tries = 0; m.fresh = 1; } return; }
     if (kind === 'edge') { if (!t.st && judge(r, 1, 1)) { t.best = r; t.st = 'sure'; t.way = 'edge'; t.n = 1; } return; }
+    (t.votes ||= {})[way] = r.own || ids.c[r.i]; // what each way of looking says
     const st = judge(r, n, 0, way === 'down'); if (t.way === way || !t.best || rank(st) > rank(t.st) || rank(st) === rank(t.st) && r.s - r.s2 > t.best.s - t.best.s2) { t.best = r; t.st = st; t.way = way; t.n = n; }
   });
   const ms = Math.round((performance.now() - now) / l.length);
-  for (const m of l) { const t = m.know, W = m.img.width, H = m.img.height, [w, h] = m.p.side ? size(H, W, m.p.t).reverse() : size(W, H, m.p.t); m.img.close(); const o = { id: m.id, ms, tilt: m.edge ? 0 : m.p.t, fw: m.edge ? 1 : w / W, fh: m.edge ? 1 : h / H, tries: t.tries, n: t.n || 0, s: t.best?.s || 0, s2: t.best?.s2 || 0, state: t.st || (t.tries > 6 ? 'unknown' : 'looking'), ...(t.best ? who(t.best) : {}) }; post('name', o); other.postMessage({ k: 'named', ...o }); }
+  for (const m of l) { const t = m.know, W = m.img.width, H = m.img.height, [w, h] = m.p.side ? size(H, W, m.p.t).reverse() : size(W, H, m.p.t); m.img.close(); const o = { id: m.id, ms, tilt: m.edge ? 0 : m.p.t, fw: m.edge ? 1 : w / W, fh: m.edge ? 1 : h / H, tries: t.tries, n: t.n || 0, s: t.best?.s || 0, s2: t.best?.s2 || 0, ...votes(t), weak: weakly(t), state: t.st || (t.tries > 6 ? 'unknown' : 'looking'), ...(t.best ? who(t.best) : {}) }; post('name', o); other.postMessage({ k: 'named', ...o }); }
 }
 const unit = v => { let m = 0; for (const x of v) m += x; m /= v.length; let n = 0; const o = v.map(x => { const d = x - m; n += d * d; return d; }); n = Math.sqrt(n) || 1; return o.map(x => x / n); }, dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 // A cover as 8 by 12 coloured dots: enough to tell the comics on one table apart. part: cut off by the edge of the picture.
@@ -156,10 +168,10 @@ async function look(img, W, H, mv, still, jump) {
 // Keep the namer busy: comics that are not known yet come first, the ones looked at least before the others, then the biggest. Known ones are checked again now and then.
 let pic = null, out = 0, named = 0, room = 4; // room: how many comics may wait at the namer
 function feed() {
-  if (!pic) return; const now = performance.now(), size = t => (t.b[2] - t.b[0]) * (t.b[3] - t.b[1]), ok = t => t.res?.state === 'sure', { img, W, H, still } = pic;
-  const todo = tracks.filter(t => t.hit && !t.wait && (ok(t) ? t.res.n < 2 || !still && now - t.at > 2500 : t.sent < 14 || !still && now - t.at > 4000)).sort((a, b) => ok(a) - ok(b) || a.sent + (a.part ? 3 : 0) - b.sent - (b.part ? 3 : 0) || size(b) - size(a));
+  if (!pic) return; const now = performance.now(), size = t => (t.b[2] - t.b[0]) * (t.b[3] - t.b[1]), ok = t => t.res?.state === 'sure' && !(t.res.weak && t.sent < 8), { img, W, H, still } = pic;
+  const todo = tracks.filter(t => t.hit && !t.wait && (ok(t) ? t.res.n < 2 || !still && now - t.at > Math.min(20000, 2500 * 2 ** (t.calm || 0)) : t.sent < 14 || !still && now - t.at > Math.min(20000, 4000 * 2 ** (t.calm || 0)))).sort((a, b) => ok(a) - ok(b) || a.sent + (a.part ? 3 : 0) - b.sent - (b.part ? 3 : 0) || size(b) - size(a));
   for (const t of todo) { if (out >= room) break; const [x0, y0, x1, y1] = [Math.max(0, t.raw[0]), Math.max(0, t.raw[1]), Math.min(W, t.raw[2]), Math.min(H, t.raw[3])]; if (x1 - x0 < 24 || y1 - y0 < 24) continue; const c = new OffscreenCanvas(Math.round(x1 - x0), Math.round(y1 - y0)); c.getContext('2d').drawImage(img, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
-    const cut = c.transferToImageBitmap(); out++; t.wait = 1; t.sent++; t.at = now; other.postMessage({ k: 'look', id: t.id, img: cut, wide: x1 - x0 > (y1 - y0) * 1.12, edge: t.raw[0] < W * .012 || t.raw[1] < H * .012 || t.raw[2] > W * .988 || t.raw[3] > H * .988 }, [cut]); }
+    const cut = c.transferToImageBitmap(); out++; t.wait = 1; if (t.sent > (ok(t) ? 1 : 13)) t.calm = (t.calm || 0) + 1; t.sent++; t.at = now; other.postMessage({ k: 'look', id: t.id, img: cut, wide: x1 - x0 > (y1 - y0) * 1.12, edge: t.raw[0] < W * .012 || t.raw[1] < H * .012 || t.raw[2] > W * .988 || t.raw[3] > H * .988 }, [cut]); }
 }
 // The namer does one thing at a time, and takes a breath in between so that new questions can come in. What the camera sees comes first.
 // The user's own photos are learned when there is nothing else to do, or one after every few rounds.
@@ -175,7 +187,7 @@ async function pump() {
 function heard(m) {
   if (m.k === 'core') gotCore(m.w); else if (m.k === 'clear') known.clear();
   else if (m.k === 'look') { jobs.push(m); pump(); } else if (m.k === 'fast') room = 12; else if (m.k === 'slow') room = 4;
-  else if (m.k === 'named') { out = Math.max(0, out - 1); named = m.ms || named; const t = tracks.find(t => t.id === m.id); if (t) { t.wait = 0; if (!m.lost) t.res = m; } feed(); }
+  else if (m.k === 'named') { out = Math.max(0, out - 1); named = m.ms || named; const t = tracks.find(t => t.id === m.id); if (t) { t.wait = 0; if (!m.lost) { if (m.fresh || t.res?.cid !== m.cid) t.calm = 0; t.res = m; } } feed(); }
 }
 let busy = Promise.resolve();
 onmessage = e => { const m = e.data; busy = busy.then(async () => {

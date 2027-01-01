@@ -4,6 +4,7 @@ import { steady, still as rest, then, undo, move } from './steady.js';
 export function live(x) {
   const { S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf, openIssue } = x;
   const tag = (usd, rough) => { const t = money(usd), n = +t.replace(/[^\d.]/g, ''); return n >= (rough ? 2.5 : 10) ? t.replace(/[\d.,]+/, Math.round(n).toLocaleString('en-US')) : t; };
+  const CAM = { video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } } };
   const BASE = new URL('../eyes/', import.meta.url).href;
   let ver = '', eyes = null, namer = null, ready = false, part = 0, mb = 0, broken = '', chip = 0;
   const heard = new Set();
@@ -48,7 +49,7 @@ export function live(x) {
     const map = () => { const r = root.getBoundingClientRect(), k = Math.max(r.width / W, r.height / H); return [k, (r.width - W * k) / 2, (r.height - H * k) / 2]; };
     function state() {
       if (blocked) { load.hidden = false; $('.bar', load).hidden = true; $('p', load).textContent = 'The camera is blocked. Allow the camera for this app, then open this again.'; top.textContent = 'No camera'; $('.lbot', root).hidden = true; return; }
-      load.hidden = ready; if (!ready) { $('p', load).textContent = broken ? 'The live camera could not start. Check your internet and open it again.' : part ? `Getting the live camera ready. ${Math.round(part * 100)}% of ${mb} MB, only this once.` : 'Getting the live camera ready'; $('i', load).style.width = part * 100 + '%'; top.textContent = broken ? '' : 'One moment'; }
+      if (paused) return; load.hidden = ready; if (!ready) { $('p', load).textContent = broken ? 'The live camera could not start. Check your internet and open it again.' : part ? `Getting the live camera ready. ${Math.round(part * 100)}% of ${mb} MB, only this once.` : 'Getting the live camera ready'; $('i', load).style.width = part * 100 + '%'; top.textContent = broken ? '' : 'One moment'; }
       else if (!list.length) { top.textContent = 'Point at your comics'; sumEl.textContent = ''; }
     }
     // Where everything is: "now" is how the picture moved since the start, "base" is where it was at the last look.
@@ -61,18 +62,19 @@ export function live(x) {
     const keyFor = it => it.cid ? `${it.cid}|${it.vn || 0}` : `${it.ss || it.series}|${it.num}|${it.variant || ''}`;
     function gather(t0) {
       for (const t of view) {
-        if (!t.p || t.book || t.state !== 'sure') { since.delete(t.id); continue; }
+        if (!t.p || t.book || t.state !== 'sure') { since.delete(t.id); continue; } const weak = t.weak && !named.has(t.id);
         const key = keyFor(t.p.it); if (t.p.mine) { owned.add(key); continue; }
-        const s = since.get(t.id); if (!s || s.key !== key) { since.set(t.id, { key, at: t0 }); continue; } if (t0 - s.at < 500) continue; // the name has to hold for a moment
+        const s = since.get(t.id); if (!s || s.key !== key) { since.set(t.id, { key, at: t0 }); continue; } if (t0 - s.at < (weak ? 3500 : 500)) continue; // the name has to hold for a moment, a weak one longer
+        const got0 = done.get(key); if (got0?.chk && !weak) { got0.chk = 0; if (got0.id) x.sureTray(got0.id); } // it looked doubtful before, now it is sure
         const was = by.get(t.id); if (was === key) continue; by.set(t.id, key);
         // A closer look gave this comic another name: take the first one out of the tray again, unless another comic brought it in too
         if (was && ![...by.values()].includes(was)) { const e = done.get(was); if (e) { done.delete(was); e.gone = 1; if (e.id) x.dropTray(e.id); } }
-        if (done.has(key)) continue; const e = { it: { ...t.p.it, ...(t.p.it.vn ? { vn: t.p.it.vn } : {}) }, usd: t.p.usd || 0, rough: t.p.rough, shot: shot(t) }; done.set(key, e); queue.push(e); fly(t, e.shot); busyDraw = true;
+        if (done.has(key)) continue; const e = { it: { ...t.p.it, ...(t.p.it.vn ? { vn: t.p.it.vn } : {}) }, usd: t.p.usd || 0, rough: t.p.rough, chk: weak ? 1 : 0, shot: shot(t) }; done.set(key, e); queue.push(e); fly(t, e.shot); busyDraw = true;
       }
       if (since.size > 300) since.clear(); if (queue.length && !busy) put();
     }
     async function put() { // one after the other, so every comic has its own beep
-      busy = true; while (queue.length) { const e = queue.shift(); if (e.gone) continue; try { if (e.it.vn) { const u = (await x.otherCovers(e.it.cid))[e.it.vn - 1]; if (u) e.it.img = u; } const [n] = await x.toTray([e.it], e.shot?.toDataURL('image/jpeg', .8)); e.id = n?.id; if (e.gone && e.id) x.dropTray(e.id); } catch { /* the next one */ } draw.sum = ''; busyDraw = true; await new Promise(f => setTimeout(f, 160)); } busy = false;
+      busy = true; while (queue.length) { const e = queue.shift(); if (e.gone) continue; try { if (e.it.vn) { const u = (await x.otherCovers(e.it.cid))[e.it.vn - 1]; if (u) e.it.img = u; } const [n] = await x.toTray([e.it], e.shot?.toDataURL('image/jpeg', .8), e.chk); e.id = n?.id; if (!e.chk && n?.chk) x.sureTray(e.id); if (e.gone && e.id) x.dropTray(e.id); } catch { /* the next one */ } draw.sum = ''; busyDraw = true; await new Promise(f => setTimeout(f, 160)); } busy = false;
     }
     // A straight little picture of the comic as the camera sees it, to check the names with later
     function shot(t) {
@@ -142,18 +144,25 @@ export function live(x) {
     }
     // The picture is copied in the same moment as the movement is measured, so the two always belong together
     let copy = null, jump = false, old = false; // old: a look from before the picture jumped is still on its way
+    // Saving power: when every comic has its name and the phone is held still, a look twice a second is plenty. Moving, or a comic without a name, brings full speed back at once.
+    let lastLook = 0, rested = 0, active = performance.now(), paused = false;
+    const calm = t0 => { const far = then(undo(sentAt), now), d = W ? Math.hypot(far[2] + (far[0] - 1) * W / 2 - far[1] * H / 2, far[3] + (far[0] - 1) * H / 2 + far[1] * W / 2) / W : 1, busyNow = jump || d > .03 || speed > .12, young = t => t0 - (born.get(t.id) || t0) < 12000, open = view.some(t => young(t) && (t.state === 'looking' || t.state !== 'unknown' && !t.p || t.weak && (t.tries || 0) < 8 && !named.has(t.id))); if (busyNow || open) active = t0; return busyNow ? Math.min(120, (m.ms?.[0] || 0) * .25) : open ? 90 : view.length ? 600 : 350; };
     function look() {
-      if (!ready || sent || !W || stack.at(-1) !== m || document.hidden || frozen && slow >= 3) return; sent = performance.now();
+      if (stack.at(-1) !== m) active = performance.now(); if (!ready || sent || !W || paused || stack.at(-1) !== m || document.hidden || frozen && slow >= 3) return; const t0 = performance.now(), gap = frozen ? 0 : calm(t0); if (t0 - lastLook < gap) return; if (!frozen && t0 - active > 45000) return pause(); sent = lastLook = t0; looksN++;
       try { if (!copy || copy.width !== W || copy.height !== H) copy = new OffscreenCanvas(W, H); copy.getContext('2d').drawImage(src(), 0, 0, W, H); const img = copy.transferToImageBitmap(), at = [...now]; info = at; eyes.postMessage({ t: 'frame', img, W, H, m: then(undo(sentAt), at), still: frozen, jump }, [img]); jump = false; sentAt = at; if (frozen) slow++; } catch { sent = 0; }
     }
+    let looksN = 0; m.looks = () => looksN; m.mood = () => [speed.toFixed(2), calm(performance.now()), view.map(t => t.state + (t.weak ? ' weak' : '')).join()];
+    // Nothing moved for 45 seconds: the camera itself goes off, because it warms the phone the most
+    function pause() { paused = true; stream?.getTracks().forEach(t => t.stop()); stream = null; lock?.release?.().catch(() => {}); lock = null; load.hidden = false; $('.bar', load).hidden = true; $('p', load).innerHTML = 'Paused to save your battery.<button class="btn" data-act="wakeup" style="margin-top:14px">Go on</button>'; }
+    async function wakeup() { try { stream = await navigator.mediaDevices.getUserMedia(CAM); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); load.hidden = true; $('.bar', load).hidden = false; eye?.reset(); jump = true; sent = 0; active = performance.now(); paused = false; if (sweep) navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {}); vid.requestVideoFrameCallback?.(onPic); } catch { blocked = true; state(); } }
     // Every camera picture: feel the movement and move the tags with it. In between, only finish what is still sliding.
     let fresh = false, busyDraw = false;
-    const onPic = () => { if (!on) return; if (!frozen && vid.videoWidth) { feel(); look(); busyDraw = draw(); } vid.requestVideoFrameCallback?.(onPic); };
+    const onPic = () => { if (!on || paused) return; if (!frozen && vid.videoWidth) { feel(); look(); busyDraw = draw(); } vid.requestVideoFrameCallback?.(onPic); };
     function tick() {
       if (!on) return; if (!stack.includes(m)) return stop();
       if (!frozen && vid.videoWidth && !vid.requestVideoFrameCallback && vid.currentTime !== fresh) { fresh = vid.currentTime; feel(); look(); busyDraw = true; }
       if (busyDraw || best == null !== ring.hidden) busyDraw = draw(); if (frozen) look(); if (sent && performance.now() - sent > 15000) sent = 0;
-      requestAnimationFrame(tick);
+      if (busyDraw || frozen || !vid.requestVideoFrameCallback) requestAnimationFrame(tick); else setTimeout(tick, 60); // nothing slides: no need to ask 60 times a second
     }
     const res = new Map(), known = t => { const r = res.get(t.id); return tell(r ? { ...t, ...r, b: t.b } : t); }, tell = t => named.has(t.id) ? { ...t, state: 'sure', p: named.get(t.id) } : { ...t, p: t.state === 'sure' || t.state === 'maybe' ? price(t) : null };
     // Covers the library doesn't know: put them on one numbered sheet and let the photo finder name them all in one look
@@ -165,7 +174,7 @@ export function live(x) {
     const born = new Map(), asked = new Set(); let autoAt = 0, autoN = 0, autoBusy = 0;
     async function askQuietly(t0) {
       if (autoBusy || asking || frozen || autoN >= 15 || t0 - autoAt < 7000 || speed > .2 || !x.finderOn() || S.set.auto === 0) return;
-      const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]), l = view.filter(t => !t.p && !asked.has(t.id) && (t.state === 'unknown' || t.tries >= 3 && t0 - (born.get(t.id) || t0) > 5000)).map(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; return { id: t.id, b: [cx - w, cy - h, cx + w, cy + h] }; }).filter(({ b }) => b[0] > -9 && b[1] > -9 && b[2] < W + 9 && b[3] < H + 9 && b[2] - b[0] > 110).slice(0, 8);
+      const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]), l = view.filter(t => !asked.has(t.id) && (!t.p && (t.state === 'unknown' || t.tries >= 3 && t0 - (born.get(t.id) || t0) > 5000) || sweep && t.p && !t.p.mine && t.weak && !named.has(t.id) && t.tries >= 4)).map(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; return { id: t.id, b: [cx - w, cy - h, cx + w, cy + h] }; }).filter(({ b }) => b[0] > -9 && b[1] > -9 && b[2] < W + 9 && b[3] < H + 9 && b[2] - b[0] > 110).slice(0, 8);
       if (!l.length) return; autoBusy = l.length; autoAt = t0; autoN++; draw.sum = ''; const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(vid, 0, 0, W, H);
       try { const out = await x.identifyMany(numbered(c, l), l.length); for (const t of l) asked.add(t.id); for (let i = 0; i < l.length; i++) { const full = out[i] && await itemFrom(out[i]); if (full) { named.set(l[i].id, price({ it: full })); learn(l[i].b, full, c); } } list = list.map(known); busyDraw = true; }
       catch (e) { autoAt = performance.now() + (e.message === 'limit' ? 6e5 : 3e4); if (e.message === 'key') autoN = 99; }
@@ -194,18 +203,18 @@ export function live(x) {
     }
     // How long a comic waits for its name, to show in Settings
     const waits = []; const tally = () => { if (waits.length > 2) kv.set('speed', { find: m.ms?.[0] || m.ms || 0, name: m.ms?.[1] || 0, wait: Math.round(waits.slice().sort((a, b) => a - b)[Math.floor(waits.length / 2)]), n: waits.length, chip, at: Date.now() }); };
-    const hear = e => { if (e.t === 'seen') { for (const t of e.list) if (!born.has(t.id)) born.set(t.id, performance.now()); if (born.size > 500) born.clear(); sent = 0; if (old) { old = false; return; } if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; busyDraw = true; draw(); } else if (e.t === 'name') { if (e.state === 'sure' && res.get(e.id)?.state !== 'sure' && born.has(e.id)) waits.push(performance.now() - born.get(e.id)); res.set(e.id, e); if (res.size > 400) res.delete(res.keys().next().value); const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); busyDraw = true; draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
+    const hear = e => { if (e.t === 'seen') { lastLook = performance.now(); for (const t of e.list) if (!born.has(t.id)) born.set(t.id, performance.now()); if (born.size > 500) born.clear(); sent = 0; if (old) { old = false; return; } if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; busyDraw = true; draw(); } else if (e.t === 'name') { if (e.state === 'sure' && res.get(e.id)?.state !== 'sure' && born.has(e.id)) waits.push(performance.now() - born.get(e.id)); res.set(e.id, e); if (res.size > 400) res.delete(res.keys().next().value); const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); busyDraw = true; draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
     function stop() { if (on) tally(); on = false; sweep = false; lock?.release?.().catch(() => {}); heard.delete(hear); stream?.getTracks().forEach(t => t.stop()); stream = null; eyes?.postMessage({ t: 'clear' }); }
     m.onclose = stop; m.live = 1; if (location.hostname === 'localhost') window.__live = m; m.peek = () => list;
     m.act = {
-      sweep: () => setSweep(!sweep), ltray: () => { if (x.trayItems().length) x.openTray(); else toast('The tray is still empty'); },
+      wakeup, sweep: () => setSweep(!sweep), ltray: () => { if (x.trayItems().length) x.openTray(); else toast('The tray is still empty'); },
       freeze: () => { frozen = !frozen; slow = 0; exact = false; $('[data-act=freeze]', root).textContent = frozen ? 'Go live' : 'Freeze'; if (frozen && W) { still.width = W; still.height = H; still.getContext('2d').drawImage(vid, 0, 0, W, H); still.hidden = false; const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]); list.forEach(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; t.b = [cx - w, cy - h, cx + w, cy + h]; const p = place.get(t.id); if (p) p.b = t.b; }); base = [...now]; draw(); } else { still.hidden = true; eye?.reset(); list = []; place.clear(); named.clear(); res.clear(); eyes?.postMessage({ t: 'clear' }); busyDraw = true; vid.requestVideoFrameCallback?.(onPic); } },
       ltap: async id => { const t = list.find(t => t.id === +id); if (!t?.p) return; const s = x.bySlug(t.p.it.ss); const it = t.p.it, o = t.p.mine || !s ? it : { ...await x.details(s, it.num, it.variant ? { variant: it.variant } : {}), cid: it.cid }; if (it.vn && !t.p.mine) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) { o.main = o.img; o.img = u; } } openIssue(o); },
       lask: id => { if (!frozen) m.act.freeze(); ask(list.filter(t => t.id === +id)); },
       lrest: () => ask(view.filter(t => !t.p)),
       alladd: async () => { const l = view.filter(t => t.p && !t.p.mine && !t.book && t.state === 'sure').map(t => t.p.it); for (const it of l) if (it.vn) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) it.img = u; } x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
     };
-    (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); if (v === 'sweep') setSweep(true); } catch { blocked = true; state(); } vid.requestVideoFrameCallback?.(onPic); tick(); })();
+    (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia(CAM); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); if (v === 'sweep') setSweep(true); } catch { blocked = true; state(); } vid.requestVideoFrameCallback?.(onPic); tick(); })();
   }
   // The comics on a picture, named by the same engine: [{ b: where, state, p: what it is and costs }], the biggest one first
   async function names(c, tell) {

@@ -83,9 +83,9 @@ export function readPrices(text, pages, o) { // what the AI wrote, checked and c
   const g = {}; for (const [k, v] of Object.entries(j.graded || {})) { const n = parseFloat(k), u = usd(v); if (n >= .5 && n <= 10 && u) g[n.toFixed(1)] = u; } const r = usd(j.ungraded?.usd ?? j.ungraded), lo = usd(j.ungraded?.low), hi = usd(j.ungraded?.high); if (!r && !Object.keys(g).length) return null;
   const seen = new Set(), t = s => String(s || '').slice(0, 300); return { at: Date.now(), raw: r, low: lo && r && lo <= r ? lo : null, high: hi && r && hi >= r ? hi : null, g, note: t(j.basis) + (o?.variant && j.same_cover === false ? ' This is the price of the normal cover. Yours is a special one and can be worth more or less.' : ''), other: o?.variant && j.same_cover === false ? 1 : 0, src: t(j.source), key: t(j.key), pages: pages.filter(p => !seen.has(p.name) && seen.add(p.name)).slice(0, 5) };
 }
-export async function lookPrice(o) {
+export async function lookPrice(o, pagesOnly) {
   log = []; opened = false; let bad = null; try { const r = await openPages(o); if (r) return r; } catch (e) { if (e.message === 'key') throw e; bad = e; }
-  if (Date.now() - kv.get('nosearch', 0) > 3 * 864e5) { try { const r = await searchWeb(o); return r; } catch (e) { if (e.message === 'key') throw e; if (e.message === 'limit' && e.wait !== 'minute' || e.message === 'gone') kv.set('nosearch', Date.now()); } }
+  if (!pagesOnly && Date.now() - kv.get('nosearch', 0) > 3 * 864e5) { try { const r = await searchWeb(o); return r; } catch (e) { if (e.message === 'key') throw e; if (e.message === 'limit' && e.wait !== 'minute' || e.message === 'gone') kv.set('nosearch', Date.now()); } }
   if (bad) throw bad; return null;
 }
 // A screenshot of a price page: always works, because reading pictures is free on every key

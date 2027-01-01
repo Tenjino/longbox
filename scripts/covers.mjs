@@ -57,7 +57,7 @@ const HERO = /spider|x-men|batman|superman|avengers|wolverine|venom|hulk|iron ma
 const have = new Set(cat.series.filter(s => s.vol).map(s => s.vol)), MAIN = /^(marvel|dc|image)$/i;
 st.told = st.extra2 ? 1 : 0;
 const all = [...idx.rows.map(r => [r[0], r[1], r[2], r[3], idx.pubs[r[4]]]), ...Object.entries(st.vols).filter(([, v]) => v).map(([i, v]) => [+i, ...v])].filter(r => r[3] && r[3] <= 3000);
-const score = r => (HERO.test(r[1]) ? 60 : 0) + (MAIN.test(r[4]) ? 40 : 0) + (r[2] >= 2010 ? 45 : r[2] >= 1985 ? 20 : r[2] >= 1938 ? 15 : 0) + Math.min(30, r[3] / 4);
+const score = r => (have.has(r[0]) ? 0 : 90) /* comics the camera does not know at all come before extra covers of known ones */ + (HERO.test(r[1]) ? 60 : 0) + (MAIN.test(r[4]) ? 40 : 0) + (r[2] >= 2010 ? 45 : r[2] >= 1985 ? 20 : r[2] >= 1938 ? 15 : 0) + Math.min(30, r[3] / 4);
 st.seen ||= {}; // how many issues a series had when it was collected: when it grows, it is collected again
 const todo = all.filter(r => !(r[0] in st.done) || st.done[r[0]] >= 0 && r[3] > (st.seen[r[0]] ?? r[3])).sort((a, b) => score(b) - score(a)); let left = todo.reduce((t, r) => t + r[3], 0), saved = Date.now(), n = 0, vs = 0;
 console.log('Series to do:', todo.length, 'of', all.length, 'with', left, 'issues');
