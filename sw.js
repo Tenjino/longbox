@@ -1,6 +1,6 @@
-// NEW: Live values: small price stickers, so you can see your comics | The gold frame turns with the comic | Names and prices appear much sooner | Tilted comics are recognized | The camera gets ready as soon as you open Scan | Rough prices next to every issue in a series
+// NEW: The scan tray is always there when it holds comics, also after the live camera
 // Keeps the app working offline. Data and pages: network first. Covers: saved after first view.
-const V = 'longbox-v27', IMG = 'longbox-covers';
+const V = 'longbox-v28', IMG = 'longbox-covers';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'js/badges.js', 'js/live.js', 'js/eyes.js', 'js/turbo.js', 'js/steady.js', 'js/ballpark.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== IMG && !x.startsWith('longbox-eyes')).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

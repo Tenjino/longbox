@@ -77,8 +77,9 @@ export function more(x) {
   let tray = kv.get('tray', []), queue = Promise.resolve(), waiting = 0, sound;
   // Photos in the tray are kept on the phone too, so an unknown comic can still be recognized after a restart
   const snaps = { get: id => photos.get('tray-' + id), set: (id, p) => { photos.set('tray-' + id, p); db.putPhoto('tray-' + id, p).catch(() => {}); }, delete: id => { if (photos.delete('tray-' + id)) db.delItem('tray-' + id).catch(() => {}); }, clear: () => tray.forEach(t => snaps.delete(t.id)) };
+  const trayLen = () => tray.length + waiting;
   const saveTray = () => { kv.set('tray', tray); drawTray(); };
-  const drawTray = () => { const e = $('#traybar'); if (e) e.innerHTML = trayBar(); stack.find(m => m.tray)?.draw(); };
+  const drawTray = () => { const e = $('#traybar'); if (e) { e.innerHTML = trayBar(); e.hidden = !S.fast && !trayLen(); } stack.find(m => m.tray)?.draw(); };
   const again = o => { const n = numKey(o.num), k = nameKey(o.series); return x.doubles(o).length > 0 || tray.some(t => t.o && t.o !== o && !t.need && nameKey(t.o.series) === k && numKey(t.o.num) === n && (t.o.ss === o.ss || !t.o.year || !o.year || Math.abs(t.o.year - o.year) < 2)); };
   function beep(kind) { try { sound ??= new (window.AudioContext || window.webkitAudioContext)(); sound.resume?.(); const t = sound.currentTime; (kind === 'key' ? [660, 880, 1175] : kind === 'ask' ? [330] : [880]).forEach((f, n) => { const o = sound.createOscillator(), g = sound.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.12, t + n * .1); g.gain.exponentialRampToValueAtTime(.001, t + n * .1 + .12); o.connect(g).connect(sound.destination); o.start(t + n * .1); o.stop(t + n * .1 + .13); }); } catch { /* no sound */ } navigator.vibrate?.(kind === 'ask' ? [40, 60, 40] : 50); }
   // Everything the library knows about one issue
@@ -289,5 +290,5 @@ export function more(x) {
   const TOOLS = [['shop', 'Shop mode', 'shop', 0], ['boxes', 'Boxes', 'box', 1], ['prices', 'Prices', 'tag', 2], ['stats', 'Stats', 'chart', 3], ['badges', 'Badges', 'star', 1], ['top10', 'Top 10', 'top', 0], ['pull', 'Surprise', 'dice', 3], ['poster', 'Show off', 'show', 2]];
   const homeTop = () => S.items.length ? `${backupNote()}<div class="tools">${TOOLS.map(([a, l, i, c]) => `<button data-act="${a}"><span class="b${c}">${ic(i)}</span>${l}</button>`).join('')}</div>${forYou()}` : '';
   const act = { tray: openTray, shop, boxes, prices, stats, badges: showBadges, pull, poster, top10: () => { S.col.mode = 'top'; x.go('collection'); }, wish: (_, o) => wish(o), sell: (_, o) => sell(o), blater: () => { kv.set('backupLater', Date.now() + 864e5); render(true); } };
-  return { act, homeTop, almost, keyOf, keyRow, rowFor, setHeat, keyBox, setKeys, wishBtn, wanted, gotIt, boxInput, addBox, boxNames, fastCode, fastPhoto, trayBar, fromTray, openTray, condition, newBadges, details, ic, liveTray: async l => { for (const o of l) { const s = bySlug(o.ss); toTray({ o: s ? { ...await details(s, o.num, o.variant ? { variant: o.variant } : {}), ...(o.vn && o.img ? { img: o.img } : {}) } : o }); } drawTray(); } };
+  return { act, homeTop, almost, keyOf, keyRow, rowFor, setHeat, keyBox, setKeys, wishBtn, wanted, gotIt, boxInput, addBox, boxNames, fastCode, fastPhoto, trayBar, trayLen, fromTray, openTray, condition, newBadges, details, ic, liveTray: async l => { for (const o of l) { const s = bySlug(o.ss); toTray({ o: s ? { ...await details(s, o.num, o.variant ? { variant: o.variant } : {}), ...(o.vn && o.img ? { img: o.img } : {}) } : o }); } drawTray(); } };
 }
