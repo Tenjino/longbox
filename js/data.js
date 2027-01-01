@@ -1,3 +1,5 @@
+// The name people see. Change it here, in index.html and in manifest.webmanifest. Inside, storage and version names stay "longbox", so nobody loses a collection or misses an update.
+export const APP = 'Boxdive';
 // Built-in reference data: record sales, collecting terms, and the series list.
 // Sales figures: CGC "Most Expensive Comic Books Ever Sold", updated 29 Sep 2026, plus the sources named on each row.
 const W = 'https://upload.wikimedia.org/wikipedia/en/';

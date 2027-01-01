@@ -2,6 +2,7 @@
 // app.js hands over its own helpers in x, so this file never touches storage or pages in a second way.
 import { valueOf, decade, gradeKey } from './value.js';
 import { pin } from './badges.js';
+import { APP } from './data.js';
 import { seriesFile, seriesInfo, issueInfo, search, build, parse, byBarcode, match, bySlug, sameName, canHave } from './find.js';
 import { finderOn, identify } from './finder.js';
 
@@ -130,9 +131,9 @@ export function more(x) {
       tclear: () => x.ask('Empty the tray?', `${plural(tray.length, 'scanned comic')} will be thrown away. Your collection is not touched.`, 'Empty it', () => { snaps.clear(); tray = []; saveTray(); if (stack.at(-1)?.tray) pop(); }),
       tfix: v => { const t = at(v), photo = snaps.get(v); if (t.o && !t.pre) return form({ ...t.o, tray: v }, photo); const p = t.pre || {}; lookup({ ...p, hits: p.hits?.map(bySlug).filter(Boolean) || null, tray: v, note: t.need + '. Pick the series, or type its name.' }, photo); },
       tadd: async () => {
-        const box = addBox($('#tbox', m.el).value) || ''; if (box) kv.set('lastbox', box); const go = ready(); $('[data-act=tadd]', m.el).disabled = true; let n = 0, keys = 0;
-        for (const t of go) { const it = x.fresh({ ...t.o, box, tray: undefined }); try { await db.putItem(it); const ph = snaps.get(t.id); if (ph && !it.img) { await db.putPhoto(it.id, ph); photos.set(it.id, ph); } } catch { toast('Could not save. Your phone storage may be full.'); break; } S.items.push(it); gotIt(it); x.learn(it, t.o.upc); if (keyOf(it)) keys++; n++; tray = tray.filter(y => y !== t); snaps.delete(t.id); }
-        kv.set('tray', tray); track(); closeAll(); render(); if (!tray.length) x.go('collection'); toast(`${plural(n, 'comic')} added${keys ? `, ${keys} of them key` : ''}`); setTimeout(newBadges, 3000);
+        const box = addBox($('#tbox', m.el).value) || ''; if (box) kv.set('lastbox', box); const go = ready(), ids = []; $('[data-act=tadd]', m.el).disabled = true; let n = 0, keys = 0;
+        for (const t of go) { const it = x.fresh({ ...t.o, box, tray: undefined }); try { await db.putItem(it); const ph = snaps.get(t.id); if (ph && !it.img) { await db.putPhoto(it.id, ph); photos.set(it.id, ph); } } catch { toast('Could not save. Your phone storage may be full.'); break; } S.items.push(it); ids.push(it.id); gotIt(it); x.learn(it, t.o.upc); if (keyOf(it)) keys++; n++; tray = tray.filter(y => y !== t); snaps.delete(t.id); }
+        x.price(ids); kv.set('tray', tray); track(); closeAll(); render(); if (!tray.length) x.go('collection'); toast(`${plural(n, 'comic')} added${keys ? `, ${keys} of them key` : ''}`); setTimeout(newBadges, 3000);
       },
     };
   }
@@ -283,7 +284,7 @@ export function more(x) {
   /* ---------- poster ---------- */
   function poster() {
     const l = S.items.map(i => [usd(i), i]).filter(a => a[0]).sort((a, b) => b[0] - a[0]).slice(0, 3); if (l.length < 3) return toast('You need three comics with a price for the poster');
-    let cash = true, bare = false; const m = sheet(() => `<div class="poster"><h2>My Longbox</h2><p class="pcap">${plural(S.items.length, 'comic')}${cash ? `, worth about ${money(sum(S.items))}` : ''}</p><div class="ptop">${[1, 0, 2].map(n => `<div class="pp${n}">${cover(l[n][1])}${burst(n + 1)}<b>${esc(label(l[n][1]))}</b>${cash ? `<span>${money(l[n][0])}</span>` : ''}</div>`).join('')}</div><p class="pend">My top 3</p></div><div class="pbar" ${bare ? 'hidden' : ''}><button class="btn" data-act="bare">Hide the buttons</button><button class="btn alt" data-act="cash">${cash ? 'Hide prices' : 'Show prices'}</button><button class="btn alt" data-act="close">Close</button><p>Hide the buttons, take a screenshot and send it. Tap the poster to bring them back.</p></div>`, { full: true, title: '', cls: 'psheet' });
+    let cash = true, bare = false; const m = sheet(() => `<div class="poster"><h2>My ${APP}</h2><p class="pcap">${plural(S.items.length, 'comic')}${cash ? `, worth about ${money(sum(S.items))}` : ''}</p><div class="ptop">${[1, 0, 2].map(n => `<div class="pp${n}">${cover(l[n][1])}${burst(n + 1)}<b>${esc(label(l[n][1]))}</b>${cash ? `<span>${money(l[n][0])}</span>` : ''}</div>`).join('')}</div><p class="pend">My top 3</p></div><div class="pbar" ${bare ? 'hidden' : ''}><button class="btn" data-act="bare">Hide the buttons</button><button class="btn alt" data-act="cash">${cash ? 'Hide prices' : 'Show prices'}</button><button class="btn alt" data-act="close">Close</button><p>Hide the buttons, take a screenshot and send it. Tap the poster to bring them back.</p></div>`, { full: true, title: '', cls: 'psheet' });
     m.el.addEventListener('click', e => { if (bare && e.target.closest('.poster')) { bare = false; m.draw(); } }); m.act = { cash: () => { cash = !cash; m.draw(); }, bare: () => { bare = true; m.draw(); } };
   }
 

@@ -196,7 +196,6 @@ textarea{min-height:110px;resize:vertical}
 .tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;margin-top:22px}
 .tools button{display:grid;justify-items:center;gap:7px;font-size:13.5px;font-weight:600;text-align:center;line-height:1.15;min-height:80px;align-content:start}
 .tools span{width:56px;height:56px;display:grid;place-items:center;color:#16130f;border:3px solid #16130f;outline:1.5px solid var(--line);border-radius:4px;box-shadow:3px 3px 0 rgba(0,0,0,.35);background-image:radial-gradient(circle,rgba(0,0,0,.14) 24%,transparent 27%);background-size:7px 7px}.tools svg{width:30px;height:30px}
-.b0{background-color:#ffd21f}.b1{background-color:#19b5f1}.b2{background-color:#ff7a4d}.b3{background-color:#5fd694}
 .note{margin-top:18px;padding:16px;background:#fff3b0;color:#16130f;border:3px solid #16130f;outline:2px solid var(--line)}.note b{font-size:18px}.note p{margin:4px 0 12px}.note .btn{background:#16130f;color:#fff}.note .btn.alt{background:none;color:#16130f;border:2px solid #16130f}
 .cap{background:#fff3b0;color:#16130f;border:2.5px solid #16130f;outline:1.5px solid var(--line);padding:10px 12px;font-weight:600;margin-top:16px;line-height:1.35}
 .mrow{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:10px 0;border-bottom:1px solid var(--line);text-align:left}.mrow b{display:block;line-height:1.25}.mrow small{display:block;color:var(--soft);font-size:14px;line-height:1.3;margin-top:2px}
@@ -281,3 +280,11 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}button,a,label,input
 .dnote{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-top:16px;padding:12px 14px;background:var(--panel);border-left:6px solid #5fd694}.dnote span{flex:1}.dnote b,.dnote small{display:block}.dnote small{color:var(--soft)}.dnote.hot{background:#fff3b0;color:#16130f;border:3px solid #16130f}.dnote.hot small{color:#16130f}
 .drow{border-bottom:1px solid var(--line);padding-bottom:10px}.drow .mrow{border:0}.drow .two{margin:2px 0 8px}.drow .win{color:#2e9e62}.drow .lose{color:#d3404a}[data-look=midnight] .drow .win{color:#5fd694}[data-look=midnight] .drow .lose{color:#ff8a90}
 .ltags[hidden],.lbot[hidden]{display:none!important}
+
+/* ---------- the Boxdive look ---------- */
+h2{font:400 19px/1.2 Bowlby,Impact,sans-serif}.npart h2,.sh h2{font-size:20px}
+.brand{display:flex;align-items:center;gap:9px;font-size:22px}.brand img{width:34px;height:34px;border-radius:8px;display:block}
+/* tools: one family instead of four colours */
+.tools{background:var(--panel);border-radius:6px;padding:8px 4px;gap:2px}.tools button{min-height:82px;align-content:center;gap:6px;color:var(--ink);border-radius:5px}.tools button:active{background:var(--line)}
+.tools span{width:36px;height:36px;border:0;outline:0;box-shadow:none;background:none;color:var(--ink)}[data-look=midnight] .tools span{color:#ffd21f}.tools svg{width:30px;height:30px}
+.lbl{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}

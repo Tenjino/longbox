@@ -1,4 +1,4 @@
-# Longbox
+# Boxdive
 
 A phone app for a personal comic collection: scan comics, see what is missing, and track value from recent sales.
 
@@ -15,3 +15,5 @@ A phone app for a personal comic collection: scan comics, see what is missing, a
 Series, issue numbers and barcodes: [Grand Comics Database](https://www.comics.org), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The app's `data/gcd` and `data/library.json` files are adapted from it (filtered, joined and split) and carry the same licence. They are built at publish time by `scripts/library.sh`.
 
 Issue data and cover links: [Comic Vine](https://comicvine.gamespot.com). Barcode reading: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT). Fonts: Bowlby One and Barlow (SIL OFL).
+
+The app was called Longbox until 1 January 2027. The address, storage and version names still say longbox on purpose.

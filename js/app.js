@@ -1,4 +1,4 @@
-import { VAULT, TERMS, SERIES, CHAR_HINTS, ALSO, TEAMS, slug } from './data.js';
+import { APP, VAULT, TERMS, SERIES, CHAR_HINTS, ALSO, TEAMS, slug } from './data.js';
 import * as db from './store.js';
 import { setRough, valueOf, appValue, decade, worthLinks, parseSales, gradeKey, median } from './value.js';
 import { rates, news, local } from './api.js';
@@ -124,7 +124,7 @@ function coming(by) {
 function home() {
   const t = total(), n = S.items.length, pub = p => S.fresh.issues.filter(i => i.pub === p);
   const rail = p => pub(p).length ? `<div class="pubhead ${p}"><b>${p}</b><span class="soft">${pub(p).length} new ${pub(p).length > 1 ? 'issues' : 'issue'}</span></div><div class="rail">${pub(p).map(i => tile(i, { sticker: false, label: `${esc(i.series)}${nn(i)}${owned(i) ? '<small>You have it</small>' : ''}` })).join('')}</div>` : '';
-  return `<div class="hero">${wall()}<div class="row"><span class="brand">Longbox</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
+  return `<div class="hero">${wall()}<div class="row"><span class="brand"><img src="icons/icon-192.png" alt="">${APP}</span><button class="icon" data-act="tab" data-v="settings" aria-label="Settings">${I('gear')}</button></div>
   ${n ? `<button data-act="tab" data-v="collection" style="width:100%"><span class="big num">${checked() < n ? '<small class="abt">about</small> ' : ''}${money(t)}</span><span class="sub">${n} ${n > 1 ? 'comics' : 'comic'}, ${checked()} with a checked price${both(t) ? `. That is ${both(t)}` : ''}</span></button>${spark()}`
     : `<span class="big">What is your box worth?</span><p class="sub" style="margin-bottom:16px">Scan your first comic to start the count.</p><button class="btn" style="background:#16130f;color:#fff" data-act="tab" data-v="scan">${I('scan')}Scan a comic</button>`}</div>${D.note()}${M.homeTop()}
   <section><div class="sh"><h2>Out this week</h2><span class="soft small">${S.fresh.week ? 'On sale ' + day(S.fresh.week) : ''}</span></div>${rail('Marvel')}${rail('DC')}${S.fresh.issues.length ? '' : `<p class="soft">${S.ready ? 'New issues appear here after the next update.' : 'Loading new issues'}</p>`}</section>
@@ -346,7 +346,7 @@ function form(o, photo) {
     if (!editing && !sure) { const twins = doubles(it); if (twins.length) return twinSheet(it, twins, () => m.save(true)); }
     if (!it.img) await fill([it]).catch(() => 0);
     try { await db.putItem(it); if (shot && shot !== photos.get(it.id)) { await db.putPhoto(it.id, shot); photos.set(it.id, shot); } } catch { return toast('Could not save. Your phone storage may be full.'); }
-    const at = S.items.findIndex(i => i.id === it.id); at < 0 ? S.items.push(it) : S.items[at] = it;
+    const at = S.items.findIndex(i => i.id === it.id); at < 0 ? S.items.push(it) : S.items[at] = it; if (at < 0) D.fresh(it.id); // a new comic gets its real price right away
     if (!editing) { learn(it, o.upc); M.gotIt(it); kv.set('lastbox', it.box); }
     track(); navigator.storage?.persist?.().catch(() => {}); m.saved = true;
     if (editing) { pop(); redraw(); toast('Changes saved'); } else { closeAll(); if (o.tray) M.fromTray(o.tray); render(true); if (o.tray) M.openTray(); else openIssue(it); toast(`${it.series}${it.num ? ' #' + it.num : ''} added`); setTimeout(M.newBadges, 3000); }
@@ -418,7 +418,7 @@ function lookup(pre = {}, photo) {
     pickseries: async (_, s) => {
       const o = { tray: pre.tray, series: s.name, pub: s.pub, ss: s.slug, syear: s.year, upc: pre.upc, grade: pre.grade || 'Raw', variant: pre.variant || '', chars: s.chars || [] };
       toast('Opening ' + s.name); const d = await seriesFile(s.slug); if (!stack.includes(m)) return; $('#toast').innerHTML = '';
-      if (!d) { toast('Type the issue number. Longbox adds the cover when it can.'); if (s.count <= 12) o.year = s.year; return form({ ...o, num: num() }, photo); }
+      if (!d) { toast(`Type the issue number. ${APP} adds the cover when it can.`); if (s.count <= 12) o.year = s.year; return form({ ...o, num: num() }, photo); }
       const mk = x => ({ ...o, cid: x[0] || undefined, ...(x[1] ? {} : { book: 1 }), num: String(x[1]), name: x[2], year: +(x[3] || '').slice(0, 4) || s.year, img: x[4] ? d.base + x[4] : '' }), hit = num() && d.issues.filter(x => String(x[1]) === String(num()));
       hit?.length === 1 ? form(mk(hit[0]), photo) : issuePick(s, d, mk, photo, hit?.length ? num() : '');
     },
@@ -519,7 +519,7 @@ async function still(c) {
 }
 
 /* ---------- actions ---------- */
-const M = more({ S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
+const M = more({ price: ids => D.fresh(ids), S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
 setRough(o => ballpark(o, M.rowFor(o)));
 const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, trayItems: M.trayItems, dropTray: M.dropTray, sureTray: M.sureTray, openTray: M.openTray, beep: M.beep, finderOn, finderSheet, identifyMany, match });
 const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn, I, ref, render, valueOf, keyOf: M.keyOf, rowFor: M.rowFor, field, pop, redraw: () => redraw(), finderSheet, form, track, grab, bySlug, build, match, details: M.details, otherCovers, fromCode: M.fromCode, names: L.names, issueInfo });
@@ -542,7 +542,7 @@ const A = {
 };
 const saved = () => { kv.set('backupAt', Date.now()); render(true); toast('Backup saved'); setTimeout(M.newBadges, 3000); };
 async function restore(f) {
-  let j; try { j = JSON.parse(await f.text()); if (j.app !== 'longbox' || !Array.isArray(j.prices || j.items)) throw 0; } catch { return toast('That is not a Longbox backup'); }
+  let j; try { j = JSON.parse(await f.text()); if (j.app !== 'longbox' || !Array.isArray(j.prices || j.items)) throw 0; } catch { return toast(`That is not a ${APP} backup`); }
   // A price file only changes the worth of comics that are still here. A worth the user set since then stays.
   if (j.prices) {
     let n = 0; for (const p of j.prices) { const i = S.items.find(x => x.id === p?.id); if (i && p.slab?.g) { i.slab = p.slab; await db.putItem(i); n++; }
@@ -635,7 +635,7 @@ async function load() {
 document.documentElement.dataset.look = S.set.look;
 await loadMine(); await tidy(); render(); await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v33';
+const VERSION = 'longbox-v34';
 let nextV = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
