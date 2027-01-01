@@ -280,3 +280,4 @@ html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}button,a,label,input
 .gsaid{margin-top:8px;font-size:13px}.gsaid summary{cursor:pointer;text-decoration:underline;min-height:32px;display:flex;align-items:center}.gsaid p{word-break:break-word;opacity:.85}
 .dnote{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin-top:16px;padding:12px 14px;background:var(--panel);border-left:6px solid #5fd694}.dnote span{flex:1}.dnote b,.dnote small{display:block}.dnote small{color:var(--soft)}.dnote.hot{background:#fff3b0;color:#16130f;border:3px solid #16130f}.dnote.hot small{color:#16130f}
 .drow{border-bottom:1px solid var(--line);padding-bottom:10px}.drow .mrow{border:0}.drow .two{margin:2px 0 8px}.drow .win{color:#2e9e62}.drow .lose{color:#d3404a}[data-look=midnight] .drow .win{color:#5fd694}[data-look=midnight] .drow .lose{color:#ff8a90}
+.ltags[hidden],.lbot[hidden]{display:none!important}
