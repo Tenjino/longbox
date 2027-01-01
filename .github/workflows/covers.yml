@@ -26,7 +26,7 @@ jobs:
       - run: timeout 340m node scripts/covers.mjs covers 315 || echo "Stopped early, the next round goes on"
         env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
       - name: Go on if there is more
-        if: always()
+        if: ${{ !cancelled() }}
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh workflow run prints.yml || true
