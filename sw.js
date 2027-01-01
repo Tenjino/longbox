@@ -1,6 +1,6 @@
-// NEW: Price check in the Scan tab: take a picture and see real sales, with the source | Is it a good deal? Type what the seller asks | Graded cases: certificate number, grade and everything on the label | Worth grading: a rainbow filter in your collection, with the math | News in two parts: comic books, and movies, series and events | The camera asks Google by itself about comics it does not know
+// NEW: Price check fixed: it now opens the exact page of your comic in the PriceCharting guide, free with your key | Read my screenshot: found a price yourself? Take a screenshot and the app reads it | Clear messages when Google says no
 // Keeps the app working offline. Data and pages: network first. Covers: saved after first view.
-const V = 'longbox-v30', IMG = 'longbox-covers';
+const V = 'longbox-v31', IMG = 'longbox-covers';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/store.js', 'js/value.js', 'js/api.js', 'js/scan.js', 'js/find.js', 'js/finder.js', 'js/more.js', 'js/badges.js', 'js/live.js', 'js/eyes.js', 'js/turbo.js', 'js/steady.js', 'js/ballpark.js', 'js/check.js', 'fonts/bowlby.woff2', 'fonts/barlow-400.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-700.woff2', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== IMG && !x.startsWith('longbox-eyes')).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
