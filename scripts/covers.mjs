@@ -18,8 +18,8 @@ async function cv(path, q) {
   const k = path.split('/')[0], gap = k === 'issues' ? GAP.issues : GAP.other, w = (last[k] || 0) + gap - Date.now(); if (w > 0) await wait(w); last[k] = Date.now(); st.req++;
   for (let a = 0; ; a++) {
     const r = await fetch(`https://comicvine.gamespot.com/api/${path}/?${new URLSearchParams({ api_key: KEY, format: 'json', ...q })}`, { headers: { 'User-Agent': 'Longbox personal collection app' }, signal: AbortSignal.timeout(90000) });
-    if (r.status === 420 || r.status === 429) { note(`${k}: refused ${r.status} ${(await r.text()).replace(/\s+/g, ' ').slice(0, 120)}`); if (a > 11) throw Error('limit'); await save(); await wait(6e5); continue; }
-    if (!r.ok) throw Error('answer ' + r.status); const j = await r.json(); if (j.status_code === 107) { note(`${k}: refused 107 ${j.error}`); if (a > 11) throw Error('limit'); await save(); await wait(6e5); continue; } if (j.status_code !== 1) throw Error(j.error); return j;
+    if (r.status === 420 || r.status === 429) { note(`${k}: refused ${r.status} ${(await r.text()).replace(/\s+/g, ' ').slice(0, 120)}`); if (a > 11 || Date.now() + 6.5e5 > end) throw Error('limit'); await save(); await wait(6e5); continue; }
+    if (!r.ok) throw Error('answer ' + r.status); const j = await r.json(); if (j.status_code === 107) { note(`${k}: refused 107 ${j.error}`); if (a > 11 || Date.now() + 6.5e5 > end) throw Error('limit'); await save(); await wait(6e5); continue; } if (j.status_code !== 1) throw Error(j.error); return j;
   }
 }
 const more = {}, vary = {}, dirty = new Set();

@@ -23,10 +23,11 @@ jobs:
           git clone -q --depth 1 -b covers $u covers || { git init -q -b covers covers && git -C covers remote add origin $u; }
           cd covers && git config user.name longbox-bot && git config user.email longbox-bot@users.noreply.github.com
           git rev-parse -q --verify HEAD || git commit -q --allow-empty -m "Covers for the live camera"
-      - run: node scripts/covers.mjs covers 330
+      - run: timeout 340m node scripts/covers.mjs covers 315 || echo "Stopped early, the next round goes on"
         env: { COMICVINE_KEY: '${{ secrets.COMICVINE_KEY }}' }
       - name: Go on if there is more
+        if: always()
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh workflow run prints.yml || true
-          [ "$(cat left.txt)" = 0 ] || gh workflow run covers.yml
+          [ "$(cat left.txt 2>/dev/null)" = 0 ] || gh workflow run covers.yml
