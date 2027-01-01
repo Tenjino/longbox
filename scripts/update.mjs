@@ -41,17 +41,30 @@ const iso = d => d.toISOString().slice(0, 10);
 /* news */
 const un = t => t.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
 const MARVEL = /marvel|spider-?man|x-men|avengers|wolverine|venom|hulk|deadpool|fantastic four|daredevil|punisher|captain america|iron man|\bthor\b|moon knight/i, DC = /\bdc\b|batman|superman|wonder woman|justice league|harley quinn|green lantern|\bflash\b|absolute|nightwing|supergirl|gotham/i;
-export function parseFeed(xml, source) {
+// comics = about comic books, screen = films, series and events. Rumours and fan talk are left out of the second one, and games and toys out of both.
+function kindOf(title, cats, from) {
+  const t = title + ' ' + cats; if (/video games|gaming|\bgames?\b|toys|collectibles|podcast|action figure|cosplay guide/i.test(cats)) return '';
+  const screen = from === 'screen' || /television|\bmovies?\b|\bfilms?\b|\btv\b|streaming|trailer/i.test(cats) || /trailer|season \d|disney\+|disney plus|hbo|box office|comic.?con\b|wondercon|\bd23\b|dcu\b|\bmcu\b/i.test(title);
+  return !screen ? 'comics' : /rumou?r|reportedly|leak|fan.?(art|theor|cast)|theory|ranked|\d+ (best|worst|things|reasons)|explained|nsfw/i.test(title) ? '' : 'screen';
+}
+export function parseFeed(xml, source, from) {
   return [...xml.matchAll(/<item[\s>]([\s\S]*?)<\/item>/g)].map(([, b]) => {
     const tag = t => un((new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`).exec(b) || [])[1] || ''), cats = [...b.matchAll(/<category[^>]*>([\s\S]*?)<\/category>/g)].map(m => un(m[1])).join(' '), title = tag('title').replace(/<[^>]+>/g, ''), all = title + ' ' + cats, d = new Date(tag('pubDate'));
-    if (/television|movies|video games|gaming|cartoons|podcast/i.test(cats)) return null; const m = MARVEL.test(all), c = DC.test(all); if (!m && !c || isNaN(d)) return null;
-    return { title, link: tag('link'), date: d.toISOString().slice(0, 19) + 'Z', source, img: (/<(?:media:content|media:thumbnail|enclosure)[^>]*url="([^"]+)"/.exec(b) || /<img[^>]+src="([^"]+)"/.exec(un(b)) || [])[1]?.replace(/&amp;/g, '&') || '', pub: m && c ? 'both' : m ? 'Marvel' : 'DC', review: /\breviews?\b|round-up/i.test(all) };
+    const kind = kindOf(title, cats, from); if (!kind) return null; const m = MARVEL.test(all), c = DC.test(all); if (!m && !c || isNaN(d)) return null;
+    return { title, link: tag('link'), date: d.toISOString().slice(0, 19) + 'Z', source, img: (/<(?:media:content|media:thumbnail|enclosure)[^>]*url="([^"]+)"/.exec(b) || /<img[^>]+src="([^"]+)"/.exec(un(b)) || [])[1]?.replace(/&amp;/g, '&') || '', pub: m && c ? 'both' : m ? 'Marvel' : 'DC', review: kind === 'comics' && /\breviews?\b|round-up/i.test(all), kind };
   }).filter(n => n && /^https:/.test(n.link));
 }
 async function news() {
   const old = await read('data/news.json', { items: [] }), got = [];
-  for (const [n, u] of [['AIPT', 'https://aiptcomics.com/feed/'], ['Bleeding Cool', 'https://bleedingcool.com/comics/feed/'], ['The Beat', 'https://www.comicsbeat.com/feed/']]) try { const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (!r.ok) throw Error(r.status); got.push(...parseFeed(await r.text(), n)); } catch (e) { console.log('News skipped:', n, e.message); }
-  if (!got.length) return; const seen = new Set(); await write('data/news.json', { updated: now, items: [...got, ...old.items].map(n => /\bpreview\b/i.test(n.title) && !/\breviews?\b/i.test(n.title) ? { ...n, review: false } : n).filter(n => !seen.has(n.link) && seen.add(n.link)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 60) }); console.log('News:', got.length);
+  for (const [n, u, from] of [['AIPT', 'https://aiptcomics.com/feed/'], ['Bleeding Cool', 'https://bleedingcool.com/comics/feed/'], ['The Beat', 'https://www.comicsbeat.com/feed/'], ['SuperHeroHype', 'https://www.superherohype.com/feed', 'screen'], ['Bleeding Cool', 'https://bleedingcool.com/tv/feed/', 'screen'], ['Bleeding Cool', 'https://bleedingcool.com/movies/feed/', 'screen']]) try { const r = await fetch(u, { headers: { 'User-Agent': UA } }); if (!r.ok) throw Error(r.status); const l = parseFeed(await r.text(), n, from); console.log('News from', u, l.length); got.push(...l); } catch (e) { console.log('News skipped:', n, e.message); }
+  if (!got.length) return; const seen = new Set(); await write('data/news.json', { updated: now, items: [...got, ...old.items].map(n => /\bpreview\b/i.test(n.title) && !/\breviews?\b/i.test(n.title) ? { ...n, review: false } : n).filter(n => !seen.has(n.link) && seen.add(n.link)).sort((a, b) => b.date.localeCompare(a.date)).filter((c => n => (c[n.kind || 'comics'] = (c[n.kind || 'comics'] || 0) + 1) <= 60)({})) }); console.log('News:', got.length);
+}
+// Release dates move a lot. Once a day the dates of the films in data/coming.json are compared with Wikidata, and changed when they moved.
+async function coming() {
+  const c = await read('data/coming.json', null), today = now.slice(0, 10); if (!c || c.checked === today) return; const l = c.items.filter(i => i.wiki && i.date >= today.slice(0, 7)); if (!l.length) return;
+  const r = await fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims|sitelinks&sites=enwiki&sitefilter=enwiki&titles=' + encodeURIComponent(l.map(i => i.wiki).join('|')), { headers: { 'User-Agent': UA } }); if (!r.ok) throw Error(r.status);
+  for (const e of Object.values((await r.json()).entities || {})) { const i = l.find(i => i.wiki === e.sitelinks?.enwiki?.title), d = (e.claims?.P577 || []).filter(x => x.rank !== 'deprecated').map(x => x.mainsnak?.datavalue?.value).filter(v => v?.precision === 11).map(v => v.time.slice(1, 11)).filter(d => d >= today).sort()[0]; if (i && d && Math.abs(new Date(d) - new Date(i.date)) > 8 * 864e5) { console.log('New date:', i.t, i.date, '->', d); i.date = d; i.src = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(i.wiki.replace(/ /g, '_')); } }
+  c.checked = today; await write('data/coming.json', c);
 }
 async function detail(id) {
   const r = (await cv('issue/4000-' + id, { field_list: 'id,name,deck,description,character_credits,person_credits,story_arc_credits,cover_date,store_date' })).results;
@@ -162,6 +175,7 @@ async function grails() {
   await write('data/grails.json', g); console.log('Grail details:', Object.keys(g).length);
 }
 await news();
+await coming().catch(e => console.log('Dates not checked:', e.message));
 // One full fetch an hour at most, however often this runs, so the phone always has requests left
 const lately = book.some(b => Date.now() - b.at < 50 * 6e4);
 if (KEY && lately) console.log('Comic Vine was read less than an hour ago, so only news was updated.');

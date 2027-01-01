@@ -66,3 +66,10 @@ export async function readCover(canvas, onStep) {
 }
 export const near = (a, b) => { if (a === b) return 1; if (Math.abs(a.length - b.length) > 2 || a.length < 4) return 0; const p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let q = p[0]; p[0] = i; for (let j = 1; j <= b.length; j++) { const t = p[j]; p[j] = Math.min(p[j] + 1, p[j - 1] + 1, q + (a[i - 1] !== b[j - 1])); q = t; } } return p[b.length] <= (b.length > 6 ? 2 : 1) ? .8 : 0; };
 export const numberFrom = text => (/(?:#|no\.?\s?)\s?(\d{1,3})\b/i.exec(text) || [])[1] || '';
+// The code on the label of a graded comic. Since 2022 a QR code with the certificate number, and before that a long barcode that ends with it.
+export function decodeSlab(text) { const q = /(?:certlookup|verify|cert)[^\d]*(\d{7,10})/i.exec(text); if (q) return q[1]; const d = text.replace(/\D/g, ''); return !/[a-z]{3}/i.test(text) && (d.length === 10 || d.length >= 22 && d.length <= 28) ? d.slice(-10) : ''; }
+export async function readSlabCode(c, all) {
+  const z = await reader(), top = document.createElement('canvas'); top.width = c.width; top.height = Math.round(c.height * .5); top.getContext('2d').drawImage(c, 0, 0); // the label is on top, seen closer
+  for (const img of all ? [c, top] : [c]) for (const [k, deg, strong] of all ? [[1, 0, 0], [1.6, 0, 1], [.6, 0, 0], [1, 4, 1], [1, -4, 1]] : [[1, 0, 0]]) for (const r of await z.readBarcodes(pose(img, [k, deg, strong]), { formats: ['QRCode', 'ITF', 'Code128', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 4 })) { const n = r.isValid !== false && r.text && decodeSlab(r.text); if (n) return n; }
+  return '';
+}

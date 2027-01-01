@@ -113,7 +113,7 @@ async function study(l) { // several comics at once. With only a few to do, each
     const st = judge(r, n, 0, way === 'down'); if (t.way === way || !t.best || rank(st) > rank(t.st) || rank(st) === rank(t.st) && r.s - r.s2 > t.best.s - t.best.s2) { t.best = r; t.st = st; t.way = way; t.n = n; }
   });
   const ms = Math.round((performance.now() - now) / l.length);
-  for (const m of l) { const t = m.know, W = m.img.width, H = m.img.height, [w, h] = m.p.side ? size(H, W, m.p.t).reverse() : size(W, H, m.p.t); m.img.close(); const o = { id: m.id, ms, tilt: m.edge ? 0 : m.p.t, fw: m.edge ? 1 : w / W, fh: m.edge ? 1 : h / H, tries: t.tries, n: t.n || 0, s: t.best?.s || 0, s2: t.best?.s2 || 0, state: t.st || (t.tries > 9 ? 'unknown' : 'looking'), ...(t.best ? who(t.best) : {}) }; post('name', o); other.postMessage({ k: 'named', ...o }); }
+  for (const m of l) { const t = m.know, W = m.img.width, H = m.img.height, [w, h] = m.p.side ? size(H, W, m.p.t).reverse() : size(W, H, m.p.t); m.img.close(); const o = { id: m.id, ms, tilt: m.edge ? 0 : m.p.t, fw: m.edge ? 1 : w / W, fh: m.edge ? 1 : h / H, tries: t.tries, n: t.n || 0, s: t.best?.s || 0, s2: t.best?.s2 || 0, state: t.st || (t.tries > 6 ? 'unknown' : 'looking'), ...(t.best ? who(t.best) : {}) }; post('name', o); other.postMessage({ k: 'named', ...o }); }
 }
 const unit = v => { let m = 0; for (const x of v) m += x; m /= v.length; let n = 0; const o = v.map(x => { const d = x - m; n += d * d; return d; }); n = Math.sqrt(n) || 1; return o.map(x => x / n); }, dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 // A cover as 8 by 12 coloured dots: enough to tell the comics on one table apart. part: cut off by the edge of the picture.

@@ -91,7 +91,7 @@ export function live(x) {
     function draw() {
       if (!W) return; const [k, ox, oy] = map(), t0 = performance.now(), RW = root.clientWidth, RH = root.clientHeight, d = base ? then(undo(base), now) : rest(), spin = Math.atan2(d[1], d[0]), seen = new Set(); let moving = false;
       // Only comics that are really on the screen count: the camera sees a little more than the phone shows
-      const shown = list.map(t => ({ t, at: spot(t.b, d, k, ox, oy) })).filter(({ at: [cx, cy, w, h] }) => (Math.min(cx + w / 2, RW) - Math.max(cx - w / 2, 0)) / w > .42 && (Math.min(cy + h / 2, RH) - Math.max(cy - h / 2, 0)) / h > .42), n = shown.length; view = shown.map(s => s.t); if (sweep) gather(t0);
+      const shown = list.map(t => ({ t, at: spot(t.b, d, k, ox, oy) })).filter(({ at: [cx, cy, w, h] }) => (Math.min(cx + w / 2, RW) - Math.max(cx - w / 2, 0)) / w > .42 && (Math.min(cy + h / 2, RH) - Math.max(cy - h / 2, 0)) / h > .42), n = shown.length; view = shown.map(s => s.t); if (sweep) gather(t0); askQuietly(t0);
       // The most expensive one gets the gold frame. It keeps it until another one is clearly higher, so the frame does not jump around.
       const worthy = view.filter(t => t.p?.usd > 0), rich = worthy.reduce((a, t) => !a || t.p.usd > a.p.usd ? t : a, null), cur = worthy.find(t => t.id === best);
       if (worthy.length < 2) { if (!worthy.length || t0 - bestAt > 900) best = null; } else if (!cur ? t0 - bestAt > 350 || best == null : rich.p.usd > cur.p.usd * 1.02) best = rich.id; if (worthy.some(t => t.id === best)) bestAt = t0;
@@ -119,12 +119,12 @@ export function live(x) {
       // A comic that is lost for a moment keeps its tag for a moment
       for (const [id, e] of tags) if (!seen.has(id)) { e.gone ||= t0; if (t0 - e.gone > 260) { e.remove(); tags.delete(id); place.delete(id); } else { e.classList.add('bye'); moving = true; } } else e.classList.remove('bye');
       ring.hidden = !gold; if (gold) { const [cx, cy, w, h, a] = gold; ring.style.width = w.toFixed(1) + 'px'; ring.style.height = h.toFixed(1) + 'px'; ring.style.transform = `translate3d(${(cx - w / 2).toFixed(1)}px,${(cy - h / 2).toFixed(1)}px,0) rotate(${a.toFixed(4)}rad)`; }
-      const sum = `${view.map(t => t.id + ':' + (t.p?.usd ?? '')).join()}|${best}|${frozen}|${asking}|${ready}|${sweep && `${done.size},${owned.size},${speed > .55}`}`; if (sum !== draw.sum) { draw.sum = sum; words(n); }
+      const sum = `${view.map(t => t.id + ':' + (t.p?.usd ?? '')).join()}|${best}|${frozen}|${asking}|${ready}|${autoBusy}|${sweep && `${done.size},${owned.size},${speed > .55}`}`; if (sum !== draw.sum) { draw.sum = sum; words(n); }
       return moving;
     }
     function words(n) {
       if (blocked) return; const got = view.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.maybe ? 0 : t.p.usd || 0), 0), hot = view.find(t => t.id === best);
-      if (ready) { top.innerHTML = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}${hot ? `<small>Top: ${esc(hot.p.it.series)} #${esc(hot.p.it.num)}</small>` : ''}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + tag(s) : ''; }
+      if (ready) { top.innerHTML = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}${autoBusy ? `<small>Asking Google about ${autoBusy}</small>` : hot ? `<small>Top: ${esc(hot.p.it.series)} #${esc(hot.p.it.num)}</small>` : ''}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + tag(s) : ''; }
       if (ready && sweep) {
         const mineNow = [...done.values()].filter(e => !e.old), worthAll = mineNow.reduce((a, e) => a + (e.usd || 0), 0), wait = view.some(t => !t.p && t.state === 'looking');
         top.innerHTML = `${mineNow.length ? `${mineNow.length} collected` : 'Move slowly over your comics'}<small>${speed > .55 && wait ? 'A little slower' : owned.size ? `${owned.size} you already have` : mineNow.length ? 'Keep going' : 'Every comic goes in the tray by itself'}</small>`; sumEl.textContent = worthAll ? '~' + tag(worthAll) : '';
@@ -157,28 +157,45 @@ export function live(x) {
     }
     const res = new Map(), known = t => { const r = res.get(t.id); return tell(r ? { ...t, ...r, b: t.b } : t); }, tell = t => named.has(t.id) ? { ...t, state: 'sure', p: named.get(t.id) } : { ...t, p: t.state === 'sure' || t.state === 'maybe' ? price(t) : null };
     // Covers the library doesn't know: put them on one numbered sheet and let the photo finder name them all in one look
-    async function learn(b, it) {
-      try { const w = b[2] - b[0], h = b[3] - b[1], x0 = Math.max(0, b[0]), y0 = Math.max(0, b[1]); if (w < 90 || b[0] < -w * .1 || b[1] < -h * .1 || b[2] > W + w * .1 || b[3] > H + h * .1) return; const img = await createImageBitmap(still, x0, y0, Math.min(W, b[2]) - x0, Math.min(H, b[3]) - y0), id = `n:${it.cid || it.series + '|' + it.num}|${it.variant || ''}`;
+    async function learn(b, it, still0 = still) {
+      try { const w = b[2] - b[0], h = b[3] - b[1], x0 = Math.max(0, b[0]), y0 = Math.max(0, b[1]); if (w < 90 || b[0] < -w * .1 || b[1] < -h * .1 || b[2] > W + w * .1 || b[3] > H + h * .1) return; const img = await createImageBitmap(still0, x0, y0, Math.min(W, b[2]) - x0, Math.min(H, b[3]) - y0), id = `n:${it.cid || it.series + '|' + it.num}|${it.variant || ''}`;
         const all = learned(), { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book } = it; all[id] = { at: Date.now(), it: { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book, sales: [] } }; for (const k of Object.keys(all).sort((a, b) => all[a].at - all[b].at).slice(0, -300)) delete all[k]; kv.set('learned', all); namer?.postMessage({ t: 'own', id, cid: 0, sig: 1, img }, [img]); } catch { /* only a shortcut for next time */ }
     }
+    // The same without tapping: a comic that the phone does not know after several looks goes to Google in the background, a few together
+    const born = new Map(), asked = new Set(); let autoAt = 0, autoN = 0, autoBusy = 0;
+    async function askQuietly(t0) {
+      if (autoBusy || asking || frozen || autoN >= 15 || t0 - autoAt < 7000 || speed > .2 || !x.finderOn() || S.set.auto === 0) return;
+      const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]), l = view.filter(t => !t.p && !asked.has(t.id) && (t.state === 'unknown' || t.tries >= 3 && t0 - (born.get(t.id) || t0) > 5000)).map(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; return { id: t.id, b: [cx - w, cy - h, cx + w, cy + h] }; }).filter(({ b }) => b[0] > -9 && b[1] > -9 && b[2] < W + 9 && b[3] < H + 9 && b[2] - b[0] > 110).slice(0, 8);
+      if (!l.length) return; autoBusy = l.length; autoAt = t0; autoN++; draw.sum = ''; const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(vid, 0, 0, W, H);
+      try { const out = await x.identifyMany(numbered(c, l), l.length); for (const t of l) asked.add(t.id); for (let i = 0; i < l.length; i++) { const full = out[i] && await itemFrom(out[i]); if (full) { named.set(l[i].id, price({ it: full })); learn(l[i].b, full, c); } } list = list.map(known); busyDraw = true; }
+      catch (e) { autoAt = performance.now() + (e.message === 'limit' ? 6e5 : 3e4); if (e.message === 'key') autoN = 99; }
+      autoBusy = 0; draw.sum = ''; busyDraw = true;
+    }
+    function numbered(still, part) {
+      const nc = Math.min(4, part.length), nr = Math.ceil(part.length / nc), cw = part.length > 4 ? 340 : 480, ch = Math.round(cw * 1.5), c = document.createElement('canvas'), k = c.getContext('2d'); c.width = nc * (cw + 12); c.height = nr * (ch + 56); k.fillStyle = '#fff'; k.fillRect(0, 0, c.width, c.height); k.textAlign = 'center'; k.font = 'bold 36px sans-serif';
+      part.forEach((t, i) => { const X = i % nc * (cw + 12) + 6, Y = Math.floor(i / nc) * (ch + 56), w = t.b[2] - t.b[0], h = t.b[3] - t.b[1], f = Math.min(cw / w, ch / h); k.drawImage(still, t.b[0], t.b[1], w, h, X + (cw - w * f) / 2, Y + (ch - h * f) / 2, w * f, h * f); k.fillStyle = '#c1121f'; k.fillRect(X, Y + ch + 4, cw, 46); k.fillStyle = '#fff'; k.fillText(i + 1, X + cw / 2, Y + ch + 40); });
+      return c.toDataURL('image/jpeg', .85);
+    }
+    const itemFrom = async o => { const { sure, list: l2 } = x.match(o), more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year }, it = sure ? await x.details(l2[0], o.num, more) : { series: o.name, num: o.num, pub: o.pub, sales: [], book: o.num ? 0 : 1, ...more }; return { sales: [], ...it }; };
     async function ask(l) {
       if (!l.length || asking) return; if (!x.finderOn()) return x.finderSheet(() => ask(l));
       asking = true; draw(); let got = 0; const ids = new Set(l.map(t => t.id)), many = l.length > 1;
       for (let w = 0; !exact && w < 40; w++) await new Promise(f => setTimeout(f, 150)); l = (many ? view : list).filter(t => !t.p && (many || ids.has(t.id)));
       try {
         for (let a = 0; a < l.length; a += 12) {
-          const part = l.slice(a, a + 12), nc = Math.min(4, part.length), nr = Math.ceil(part.length / nc), cw = part.length > 4 ? 340 : 480, ch = Math.round(cw * 1.5), c = document.createElement('canvas'), k = c.getContext('2d'); c.width = nc * (cw + 12); c.height = nr * (ch + 56); k.fillStyle = '#fff'; k.fillRect(0, 0, c.width, c.height); k.textAlign = 'center'; k.font = 'bold 36px sans-serif';
-          part.forEach((t, i) => { const X = i % nc * (cw + 12) + 6, Y = Math.floor(i / nc) * (ch + 56), w = t.b[2] - t.b[0], h = t.b[3] - t.b[1], f = Math.min(cw / w, ch / h); k.drawImage(still, t.b[0], t.b[1], w, h, X + (cw - w * f) / 2, Y + (ch - h * f) / 2, w * f, h * f); k.fillStyle = '#c1121f'; k.fillRect(X, Y + ch + 4, cw, 46); k.fillStyle = '#fff'; k.fillText(i + 1, X + cw / 2, Y + ch + 40); });
-          const out = await x.identifyMany(c.toDataURL('image/jpeg', .85), part.length);
-          for (let i = 0; i < part.length; i++) { const o = out[i]; if (!o) continue; const { sure, list: l2 } = x.match(o), more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year }, it = sure ? await x.details(l2[0], o.num, more) : { series: o.name, num: o.num, pub: o.pub, sales: [], book: o.num ? 0 : 1, ...more }; const full = { sales: [], ...it }; named.set(part[i].id, price({ it: full })); got++; learn(part[i].b, full); }
+          const part = l.slice(a, a + 12);
+          const out = await x.identifyMany(numbered(still, part), part.length);
+          for (let i = 0; i < part.length; i++) { const o = out[i]; if (!o) continue; const full = await itemFrom(o); named.set(part[i].id, price({ it: full })); got++; learn(part[i].b, full); }
           list = list.map(known); draw();
         }
         if (got < l.length) toast(got ? `${l.length - got} could not be named` : 'None of them could be named. Try closer.');
       } catch (e) { toast({ key: 'Google did not accept your key. Open Settings to change it.', limit: 'Google\'s free limit is used up for now. Try again in a minute, or tomorrow.' }[e.message] || 'The photo finder is not answering. Try again in a minute.'); }
       asking = false; draw();
     }
-    const hear = e => { if (e.t === 'seen') { sent = 0; if (old) { old = false; return; } if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; busyDraw = true; draw(); } else if (e.t === 'name') { res.set(e.id, e); if (res.size > 400) res.delete(res.keys().next().value); const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); busyDraw = true; draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
-    function stop() { on = false; sweep = false; lock?.release?.().catch(() => {}); heard.delete(hear); stream?.getTracks().forEach(t => t.stop()); stream = null; eyes?.postMessage({ t: 'clear' }); }
+    // How long a comic waits for its name, to show in Settings
+    const waits = []; const tally = () => { if (waits.length > 2) kv.set('speed', { find: m.ms?.[0] || m.ms || 0, name: m.ms?.[1] || 0, wait: Math.round(waits.slice().sort((a, b) => a - b)[Math.floor(waits.length / 2)]), n: waits.length, chip, at: Date.now() }); };
+    const hear = e => { if (e.t === 'seen') { for (const t of e.list) if (!born.has(t.id)) born.set(t.id, performance.now()); if (born.size > 500) born.clear(); sent = 0; if (old) { old = false; return; } if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; busyDraw = true; draw(); } else if (e.t === 'name') { if (e.state === 'sure' && res.get(e.id)?.state !== 'sure' && born.has(e.id)) waits.push(performance.now() - born.get(e.id)); res.set(e.id, e); if (res.size > 400) res.delete(res.keys().next().value); const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); busyDraw = true; draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
+    function stop() { if (on) tally(); on = false; sweep = false; lock?.release?.().catch(() => {}); heard.delete(hear); stream?.getTracks().forEach(t => t.stop()); stream = null; eyes?.postMessage({ t: 'clear' }); }
     m.onclose = stop; m.live = 1; if (location.hostname === 'localhost') window.__live = m; m.peek = () => list;
     m.act = {
       sweep: () => setSweep(!sweep), ltray: () => { if (x.trayItems().length) x.openTray(); else toast('The tray is still empty'); },
@@ -190,6 +207,17 @@ export function live(x) {
     };
     (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } }); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); if (v === 'sweep') setSweep(true); } catch { blocked = true; state(); } vid.requestVideoFrameCallback?.(onPic); tick(); })();
   }
+  // The comics on a picture, named by the same engine: [{ b: where, state, p: what it is and costs }], the biggest one first
+  async function names(c, tell) {
+    wake(); await x.build(S.catalog.series).catch(() => {}); for (let i = 0; i < 300 && !ready && !broken; i++) await new Promise(f => setTimeout(f, 200)); if (!ready) return [];
+    const W = c.width, H = c.height, got = new Map(), t0 = performance.now(); let list = [], n = 0;
+    return new Promise(done => {
+      const send = async () => { try { const img = await createImageBitmap(c); eyes.postMessage({ t: 'frame', img, W, H, m: rest(), still: true, jump: n++ === 0 }, [img]); } catch { end(); } };
+      const end = () => { heard.delete(hear); clearTimeout(stop); eyes?.postMessage({ t: 'clear' }); done(list.map(t => ({ ...t, ...got.get(t.id), b: t.b })).map(t => ({ ...t, p: t.state === 'sure' ? price(t) : null })).sort((a, b) => (b.b[2] - b.b[0]) * (b.b[3] - b.b[1]) - (a.b[2] - a.b[0]) * (a.b[3] - a.b[1]))); }, stop = setTimeout(end, 25000);
+      const hear = e => { if (e.t === 'name') got.set(e.id, e); else if (e.t === 'fail') end(); else if (e.t === 'seen') { list = e.list; const open = list.filter(t => (got.get(t.id)?.state || t.state) === 'looking').length; tell?.(list.length - open, list.length); if (n > 2 && !open || performance.now() - t0 > (ready && chip ? 9000 : 15000)) end(); else setTimeout(send, 40); } };
+      heard.add(hear); eyes.postMessage({ t: 'clear' }); send();
+    });
+  }
   // Once the camera is on the phone, it gets ready quietly as soon as the Scan page opens
-  return { open, warm: () => { if (!eyes && kv.get('liveok', 0) && !document.hidden) { wake(); return true; } }, how: () => ready ? chip ? `Fast mode, ${chip} ms per look` : 'Normal mode' : '', act: { live: open } };
+  return { open, names, warm: () => { if (!eyes && kv.get('liveok', 0) && !document.hidden) { wake(); return true; } }, how: () => { const s = kv.get('speed', null); return s ? `${s.chip ? 'Fast mode' : 'Normal mode'}|Finding comics ${(s.find / 1000).toFixed(1)} s, naming one ${(s.name / 1000).toFixed(2)} s, a name after ${(s.wait / 1000).toFixed(1)} s (${s.n} comics)` : ready ? chip ? 'Fast mode|Ready' : 'Normal mode|Ready' : ''; }, act: { live: open } };
 }

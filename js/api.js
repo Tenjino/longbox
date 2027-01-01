@@ -15,13 +15,19 @@ export async function rates() {
 const FEEDS = [['AIPT', 'https://aiptcomics.com/feed/'], ['Bleeding Cool', 'https://bleedingcool.com/comics/feed/'], ['The Beat', 'https://www.comicsbeat.com/feed/']];
 const MARVEL = /marvel|spider-?man|x-men|avengers|wolverine|venom|hulk|deadpool|fantastic four|daredevil|punisher|captain america|iron man|\bthor\b|moon knight/i;
 const DC = /\bdc\b|batman|superman|wonder woman|justice league|harley quinn|green lantern|\bflash\b|absolute|nightwing|supergirl|gotham/i;
+// comics = about comic books, screen = films, series and events. Rumours and fan talk are left out of the second one, and games and toys out of both.
+export function kindOf(title, cats, from) {
+  const t = title + ' ' + cats; if (/video games|gaming|\bgames?\b|toys|collectibles|podcast|action figure|cosplay guide/i.test(cats)) return '';
+  const screen = from === 'screen' || /television|\bmovies?\b|\bfilms?\b|\btv\b|streaming|trailer/i.test(cats) || /trailer|season \d|disney\+|disney plus|hbo|box office|comic.?con\b|wondercon|\bd23\b|dcu\b|\bmcu\b/i.test(title);
+  return !screen ? 'comics' : /rumou?r|reportedly|leak|fan.?(art|theor|cast)|theory|ranked|\d+ (best|worst|things|reasons)|explained|nsfw/i.test(title) ? '' : 'screen';
+}
 export function sortNews(source, it) {
   const cats = (it.categories || []).join(' '), all = it.title + ' ' + cats;
-  if (/television|movies|video games|gaming|cartoons|podcast/i.test(cats)) return null;
+  const kind = kindOf(it.title, cats); if (!kind) return null;
   const m = MARVEL.test(all), d = DC.test(all); if (!m && !d) return null;
   const doc = new DOMParser().parseFromString(it.description || it.content || '', 'text/html');
   const img = it.enclosure?.link || it.thumbnail || doc.querySelector('img')?.getAttribute('src') || '';
-  return { title: new DOMParser().parseFromString(it.title, 'text/html').body.textContent, link: it.link, date: it.pubDate.replace(' ', 'T') + 'Z', source, img, pub: m && d ? 'both' : m ? 'Marvel' : 'DC', review: /\breviews?\b|round-up/i.test(all) };
+  return { title: new DOMParser().parseFromString(it.title, 'text/html').body.textContent, link: it.link, date: it.pubDate.replace(' ', 'T') + 'Z', source, img, pub: m && d ? 'both' : m ? 'Marvel' : 'DC', review: kind === 'comics' && /\breviews?\b|round-up/i.test(all), kind };
 }
 export async function news() {
   const base = await local('news.json', { items: [] });
