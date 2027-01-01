@@ -13,7 +13,7 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: main }
+        with: { ref: main, fetch-depth: 60 }
       - name: Remember the big library for a week
         run: echo "WEEK=$(date +%G-%V)" >> $GITHUB_ENV
       - uses: actions/cache@v4
@@ -26,7 +26,7 @@ jobs:
       - name: Get the extra covers
         run: git clone -q --depth 1 -b covers https://github.com/${{ github.repository }}.git covers || mkdir covers
       - name: Collect the app
-        run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json && { cp -r covers/more covers/var _site/data/ || true; } && node scripts/library.mjs _site
+        run: bash scripts/versions.sh _site && cp -r data _site/ && rm -f _site/data/state.json _site/data/usage.json && { cp -r covers/more covers/var _site/data/ || true; } && node scripts/library.mjs _site
       - name: Add the eyes of the live camera
         run: git clone -q --depth 1 -b eyes-pack https://github.com/${{ github.repository }}.git _eyes && mkdir -p _site/eyes && mv _eyes/* _site/eyes/ && ls -la _site/eyes
       - uses: actions/configure-pages@v5
@@ -40,7 +40,7 @@ jobs:
     environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: main }
+        with: { ref: main, fetch-depth: 60 }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Fetch new issues, covers and news
@@ -64,7 +64,7 @@ jobs:
       - name: Get the extra covers
         run: git clone -q --depth 1 -b covers https://github.com/${{ github.repository }}.git covers || mkdir covers
       - name: Collect the app
-        run: mkdir _site && cp -r index.html sw.js manifest.webmanifest css js fonts icons vendor data _site/ && rm -f _site/data/state.json _site/data/usage.json && { cp -r covers/more covers/var _site/data/ || true; } && node scripts/library.mjs _site
+        run: bash scripts/versions.sh _site && cp -r data _site/ && rm -f _site/data/state.json _site/data/usage.json && { cp -r covers/more covers/var _site/data/ || true; } && node scripts/library.mjs _site
       - name: Add the eyes of the live camera
         run: git clone -q --depth 1 -b eyes-pack https://github.com/${{ github.repository }}.git _eyes && mkdir -p _site/eyes && mv _eyes/* _site/eyes/ && ls -la _site/eyes
       - uses: actions/configure-pages@v5

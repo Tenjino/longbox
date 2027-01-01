@@ -32,6 +32,7 @@ const unseal = async (k, s) => { const [iv, d] = s.split('.').map(un64); return 
 export async function signIn(email, pass) { const a = session(await (await call('/auth/v1/token?grant_type=password', { body: { email, password: pass } })).json()); keep(a); await db.cachePut('ck:' + a.id, await lockFor(pass, a.id)).catch(() => {}); return a; }
 const HOME = () => encodeURIComponent(location.origin + location.pathname);
 export async function signUp(email, pass) { const j = await (await call('/auth/v1/signup?redirect_to=' + HOME(), { body: { email, password: pass } })).json(); if (j.access_token) { await signIn(email, pass); return 'in'; } return j.identities && !j.identities.length ? 'exists' : 'mail'; }
+export const needMail = async () => !(await (await call('/auth/v1/settings', { method: 'GET' })).json()).mailer_autoconfirm;
 export const forgot = email => call('/auth/v1/recover?redirect_to=' + HOME(), { body: { email } });
 export async function newPass(token, pass) { await call('/auth/v1/user', { method: 'PUT', body: { password: pass }, token }); }
 export async function signOut() { const a = me; keep(null); clearTimeout(timer); if (a) call('/auth/v1/logout?scope=local', { token: a.a }).catch(() => {}); }
@@ -95,3 +96,9 @@ export async function deleteAccount() {
   const t = await ticket(), id = me.id; for (;;) { const l = await (await call('/storage/v1/object/list/photos', { body: { prefix: id, limit: 500 }, token: t })).json(); if (!l.length) break; await call('/storage/v1/object/photos', { method: 'DELETE', body: { prefixes: l.map(f => id + '/' + f.name) }, token: t }); if (l.length < 500) break; }
   await call('/rest/v1/rpc/delete_me', { body: {}, token: t }); keep(null); await db.cachePut('sync:' + id, null); await db.cachePut('ck:' + id, null);
 }
+
+/* ---------- the administrator and the released version ---------- */
+// The database decides who is the administrator, not the app: only that account can change the number of the released version
+export async function isAdmin() { return (await (await call('/rest/v1/admins?select=user_id', { method: 'GET', token: await ticket() })).json()).length > 0; }
+export async function released() { return (await (await call('/rest/v1/release?select=v&id=eq.1', { method: 'GET' })).json())[0]?.v || 0; }
+export async function release(v) { const l = await (await call('/rest/v1/release?id=eq.1', { method: 'PATCH', body: { v }, token: await ticket(), headers: { Prefer: 'return=representation' } })).json(); if (!l.length) throw fail('admin'); return l[0].v; }

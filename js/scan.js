@@ -1,5 +1,5 @@
 // Barcode reading and cover text, both done on the phone.
-const VENDOR = new URL('../vendor/', import.meta.url).href;
+const VENDOR = new URL('vendor/', document.baseURI).href;
 let zx, ocr;
 const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(Error('load')); document.head.append(s); });
 async function reader() {

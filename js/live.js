@@ -5,7 +5,7 @@ export function live(x) {
   const { S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf, openIssue } = x;
   const tag = (usd, rough) => { const t = money(usd), n = +t.replace(/[^\d.]/g, ''); return n >= (rough ? 2.5 : 10) ? t.replace(/[\d.,]+/, Math.round(n).toLocaleString('en-US')) : t; };
   const CAM = { video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 24, max: 30 } } };
-  const BASE = new URL('../eyes/', import.meta.url).href;
+  const BASE = new URL('eyes/', document.baseURI).href;
   let ver = '', eyes = null, namer = null, ready = false, part = 0, mb = 0, broken = '', chip = 0;
   const heard = new Set();
   // The graphics chip is much faster, but on some phones it can bring the whole app down. So a note is left before it starts and thrown away when all went well.

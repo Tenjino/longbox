@@ -14,7 +14,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="css/app.css">
+<script>
+// Every version after the normal one waits in its own folder (v39/ and so on). This phone runs the folder in "lb.run", or else the normal version.
+// A version that did not start twice in a row is thrown out, so a bad test version can never lock anybody out.
+(function () {
+  var v = ''; try { v = localStorage.getItem('lb.run') || ''; var n = +localStorage.getItem('lb.runtry') || 0; if (!/^v\d+$/.test(v) || n > 1) { v = ''; localStorage.removeItem('lb.run'); localStorage.removeItem('lb.runtry'); } else localStorage.setItem('lb.runtry', n + 1); } catch (e) { v = ''; }
+  window.bdRun = v; v = v ? v + '/' : ''; window.bdOut = function () { try { localStorage.removeItem('lb.run'); localStorage.removeItem('lb.runtry'); } catch (e) { return; } location.reload(); };
+  document.write('<link rel="stylesheet" href="' + v + 'css/app.css"><script type="module" src="' + v + 'js/app.js"' + (v ? ' onerror="bdOut()"' : '') + '><\/script>');
+})();
+</script>
 </head>
 <body>
 <main id="view" tabindex="-1"></main>
@@ -23,6 +31,5 @@
 <div id="update" role="dialog" aria-modal="true" aria-labelledby="up-t" hidden><div class="up"><svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,3 57.9,17.2 71.8,8.5 71.8,24.9 88.7,23.3 80.9,37.7 96.7,44.3 83.8,53.9 94.6,67.6 78.6,69.2 81.2,85.2 66.4,79.9 61.2,95.7 50,84 38.8,95.7 33.6,79.9 18.8,85.2 21.4,69.2 5.4,67.6 16.2,53.9 3.3,44.3 19.1,37.7 11.3,23.3 28.2,24.9 28.2,8.5 42.1,17.2"/><path d="M50 30v32M36 50l14 14 14-14"/></svg><h2 id="up-t">New Update Available</h2><div id="up-n"></div><button type="button" id="up-yes">Update Now</button><button type="button" id="up-no">Not Now</button></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>Boxdive needs JavaScript to run.</noscript>
-<script type="module" src="js/app.js"></script>
 </body>
 </html>

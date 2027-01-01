@@ -11,6 +11,7 @@ import { ballpark } from './ballpark.js';
 import { check } from './check.js';
 import { daily } from './daily.js';
 import { account } from './account.js';
+import { admin } from './admin.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -200,7 +201,7 @@ function vault() {
 
 function settings() {
   const s = S.set, opt = (k, o) => `<select data-set="${k}" id="set-${k}" aria-label="${k}">${o.map(([v, l]) => `<option value="${v}" ${String(s[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  return `${band('Settings', 11)}${U.setting()}
+  return `${band('Settings', 11)}${U.setting()}${R.setting()}
   <div class="set"><label for="set-cur"><b>Currency</b></label>${opt('cur', [['ILS', 'Shekel ₪'], ['USD', 'Dollar $'], ['EUR', 'Euro €'], ['GBP', 'Pound £']])}</div>
   <p class="soft small">1 dollar is ${SYM[s.cur === 'USD' ? 'ILS' : s.cur]}${S.fx.rates[s.cur === 'USD' ? 'ILS' : s.cur].toFixed(2)} (rate from ${day(S.fx.date)}).</p>
   <div class="set"><label for="set-cols"><b>Covers per row</b></label>${opt('cols', [[2, '2'], [3, '3'], [4, '4']])}</div>
@@ -311,7 +312,7 @@ function finderSheet(then, help) {
 }
 function connectSheet() {
   let msg = '', busy = false, kept = ''; const back = stack.at(-1);
-  const m = sheet(() => connected() ? `<p>Connected. Search covers every series on Comic Vine, and each comic shows its story, characters and creators.</p><button class="btn danger wide" style="margin-top:16px" data-act="off">Disconnect</button>` : `<p>This lets the app look up any comic on Comic Vine, more than 160,000 series. It is the same free key you added on GitHub.</p><ol class="steps"><li>Open <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">your Comic Vine key page</a> and copy the key.</li><li>Paste it here.</li></ol>${field('cvk', 'Comic Vine key', '<input id="cvk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">')}${msg ? `<p style="margin-top:10px;font-weight:600" role="alert">${esc(msg)}</p>` : ''}<button class="btn wide" style="margin-top:16px" data-act="on" ${busy ? 'disabled' : ''}>${busy ? 'Checking the key' : 'Connect'}</button>${kept && !busy ? `<button class="btn alt wide" style="margin-top:10px" data-act="keep">Save the key anyway</button>` : ''}<p class="soft small" style="margin-top:12px">The key is saved only on this phone and is left out of backups.</p>`, { title: 'Live lookup' });
+  const m = sheet(() => connected() ? `<p>Connected. Search covers every series on Comic Vine, and each comic shows its story, characters and creators.</p><button class="btn danger wide" style="margin-top:16px" data-act="off">Disconnect</button>` : `<p>This lets the app look up any comic on Comic Vine, more than 160,000 series. It needs a free key from Comic Vine. Most people don't need this.</p><ol class="steps"><li>Open <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">your Comic Vine key page</a> and copy the key.</li><li>Paste it here.</li></ol>${field('cvk', 'Comic Vine key', '<input id="cvk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">')}${msg ? `<p style="margin-top:10px;font-weight:600" role="alert">${esc(msg)}</p>` : ''}<button class="btn wide" style="margin-top:16px" data-act="on" ${busy ? 'disabled' : ''}>${busy ? 'Checking the key' : 'Connect'}</button>${kept && !busy ? `<button class="btn alt wide" style="margin-top:10px" data-act="keep">Save the key anyway</button>` : ''}<p class="soft small" style="margin-top:12px">The key is saved only on this phone and is left out of backups.</p>`, { title: 'Live lookup' });
   const done = t => { pop(); back?.draw(); back?.live?.(); if (!stack.length) render(true); toast(t); };
   m.act = { keep: async () => { await connect(kept, true); done('Key saved'); }, on: async () => { const v = $('#cvk', m.el).value.trim() || kept; busy = true; msg = ''; m.draw(); try { await connect(v); done('Connected'); } catch (e) { busy = false; kept = e.message === 'shape' ? '' : v; msg = e.message === 'shape' ? 'That does not look like a full key. It has 40 letters and digits.' : /key/i.test(e.message) ? 'Comic Vine did not accept that key. Copy it again and retry.' : 'Comic Vine did not confirm the key. It may be busy, because it allows only so many requests an hour, or the key may be wrong. Try again later, or save it now if you are sure you copied it fully.'; m.draw(); } }, off: () => { disconnect(); pop(); redraw(); toast('Disconnected'); } };
 }
@@ -541,8 +542,9 @@ const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn,
 const D = daily({ S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, ref, render, I, track, keep: C.keep });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const U = account({ S, kv, db, $, esc, sheet, stack, pop, closeAll, toast, ask, plural, render, photos, cover, nn, field, inp, track, qm, keyHelp: () => finderSheet(null, true) });
+const R = admin({ S, kv, $, esc, sheet, ask, toast, render, user: U.user, check: () => checkVersion() });
 const A = {
-  ...M.act, ...C.act, ...D.act, ...U.act, live: v => { camOff(); L.open(v); },
+  ...M.act, ...C.act, ...D.act, ...U.act, ...R.act, live: v => { camOff(); L.open(v); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newsby: v => { const [k, p] = v.split(':'); newsBy[k] = p; kv.set('newsby', newsBy); delete newsMore[k]; render(true); }, newsmore: k => { newsMore[k] = (newsMore[k] || 5) + 8; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   usemine: async (_, o) => { const i = S.items.find(x => x.id === o.id); if (!i) return; i.mine = null; await db.putItem(i); track(); redraw(); toast('Using the app\'s price'); }, morecast: (_, o) => { S.allCast = o.cid; stack.at(-1).draw(); },
@@ -650,20 +652,25 @@ async function load() {
   S.news = await news(); S.ready = true; tick(); track();
 }
 document.documentElement.dataset.look = S.set.look;
-await loadMine(); await tidy(); U.start(Promise.resolve()); render(); await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
+await loadMine(); await tidy(); U.start(Promise.resolve()); render(); try { localStorage.removeItem('lb.runtry'); } catch { /* private window */ } await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
-const VERSION = 'longbox-v37';
-let nextV = '';
+// versions.json says which version everybody has (live) and which one is waiting to be tried (test). The administrator gets the waiting one first;
+// everybody else gets it as soon as the administrator releases it. That number is kept next to the accounts, so a release works at once.
+const VERSION = 'longbox-v38', ME = +VERSION.slice(9);
+let nextV = '', nextRun = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
   try {
-    const t = await (await fetch('sw.js?t=' + Date.now(), { cache: 'no-store' })).text(), v = /longbox-v\d+/.exec(t)?.[0]; nextV = v && v !== VERSION ? v : '';
+    const get = async f => (await fetch(f + '?t=' + Date.now(), { cache: 'no-store' })), v = await get('versions.json').then(r => r.ok ? r.json() : null).catch(() => null), root = await (await get('sw.js')).text(), live = +/longbox-v(\d+)/.exec(root)[1], test = v?.test > live ? v.test : 0, out = test ? await R.released() : 0;
+    Object.assign(R.now, { me: ME, live: Math.max(live, test && out >= test ? test : 0), test, out });
+    if (live >= ME && window.bdRun) { localStorage.removeItem('lb.run'); localStorage.removeItem('lb.runtry'); }
+    const want = test && (out >= test || R.first()) ? test : live, t = want === live ? root : await (await get(`v${want}/sw.js`)).text(); nextV = want > ME ? 'longbox-v' + want : ''; nextRun = want === live ? '' : 'v' + want;
     const notes = (/^\/\/ NEW: (.+)$/m.exec(t)?.[1] || '').split(' | ').filter(Boolean); $('#up-n').innerHTML = notes.length ? `What's new:<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : 'A newer version is ready. Your comics stay exactly as they are.'; offerUpdate();
   } catch { /* offline */ }
 }
 // Only on the main page and never over an open form. "Not Now" keeps it away until the app is opened again.
 function offerUpdate() { const show = !!nextV && offerUpdate.no !== nextV && S.tab === 'home' && !stack.length; $('#update').hidden = !show; }
-$('#up-yes').onclick = e => { e.target.disabled = true; e.target.textContent = 'Updating'; camOff(); location.reload(); };
+$('#up-yes').onclick = e => { e.target.disabled = true; e.target.textContent = 'Updating'; camOff(); try { if (nextRun) { localStorage.setItem('lb.run', nextRun); localStorage.removeItem('lb.runtry'); } else localStorage.removeItem('lb.run'); } catch { /* private window */ } location.reload(); };
 $('#up-no').onclick = () => { offerUpdate.no = nextV; offerUpdate(); };
 checkVersion(); setInterval(checkVersion, 3 * 6e4); document.addEventListener('visibilitychange', checkVersion);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
