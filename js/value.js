@@ -1,12 +1,12 @@
 // Turning sale records into a value.
 export const gradeKey = g => { const m = /(\d{1,2}(?:\.\d)?)/.exec(g || ''); return /raw/i.test(g || 'Raw') || !m ? 'Raw' : String(+m[1]); };
 const byDate = (a, b) => (b.date || '').localeCompare(a.date || '');
-// What an ordinary modern comic usually sells for, in dollars. Old, key and first issues vary too much to guess.
-const SLAB = [[9.8, 60], [9.6, 38], [9.4, 28], [9.2, 25], [0, 18]], RAW = { NM: 4, VF: 3, FN: 2, VG: 1, G: 1, Fair: 1, Poor: 1 };
+// A rough guess in dollars for a comic without a price. Ungraded: the same rule as the live camera (ballpark.js), for an average copy, so both always say the same.
+let rough = null; export const setRough = f => { rough = f; };
+const SLAB = [[9.8, 60], [9.6, 38], [9.4, 28], [9.2, 25], [0, 18]], RAW = { NM: 1.4, VF: 1, FN: .75, VG: .5, G: .35, Fair: .25, Poor: .2 };
 export function guess(i) {
-  if (!(i.year >= 1992) || i.key || i.book || String(i.num) === '1') return null;
-  const g = gradeKey(i.grade); if (g !== 'Raw') return SLAB.find(x => +g >= x[0])[1];
-  return RAW[/Raw (\w+)/.exec(i.grade || '')?.[1]] || 3;
+  const g = gradeKey(i.grade); if (g !== 'Raw') return !(i.year >= 1992) || i.key || i.book || String(i.num) === '1' ? null : SLAB.find(x => +g >= x[0])[1];
+  const u = rough?.(i); return u == null ? null : Math.max(1, Math.round(u * (RAW[/Raw (\w+)/.exec(i.grade || '')?.[1]] || 1)));
 }
 // In order: what the user set or looked up, then sales of the same grade, then a rough guess
 export function valueOf(item, known = false) {
