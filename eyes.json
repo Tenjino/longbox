@@ -1,0 +1,1 @@
+{"det": "det.onnx", "emb": "emb.onnx", "gpu": "gpu-a3ecde57.bin", "vec": "vec-9e86eff2.bin", "ids": "ids-fccf1976.json", "dim": 128, "scale": 200, "n": 428505, "pv": "fe59ff8c", "size": {"ort-wasm-simd-threaded.wasm": 14848852, "det.onnx": 41535197, "emb.onnx": 24451943, "vec-9e86eff2.bin": 55244928, "ids-fccf1976.json": 11866850, "gpu-a3ecde57.bin": 22305792}}

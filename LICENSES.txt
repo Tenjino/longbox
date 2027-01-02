@@ -1,0 +1,5 @@
+det.onnx: D-FINE small, Apache License 2.0, https://github.com/Peterande/D-FINE
+emb.onnx: DINOv2 small, Apache License 2.0, https://github.com/facebookresearch/dinov2
+ort*: ONNX Runtime Web, MIT License, https://github.com/microsoft/onnxruntime
+vec-*, ids-*: numbers computed from cover pictures for the Longbox app. They contain no pictures.
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0   MIT License: https://opensource.org/license/mit
