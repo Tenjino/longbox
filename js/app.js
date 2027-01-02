@@ -547,7 +547,7 @@ const D = daily({ S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, re
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const V = howto({ I, $, esc, sheet, stack, money, S, close, begin: (way, act, v) => { go('scan'); A.fast(way); act === 'live' ? A.live(v) : camOn(); } });
 const U = account({ S, kv, db, $, esc, sheet, stack, pop, closeAll, toast, ask, plural, render, photos, cover, nn, field, inp, track, qm, keyHelp: () => finderSheet(null, true), terms: () => G });
-const G = agree({ S, kv, $, esc, sheet, stack, toast, I, user: U.user, signIn: () => U.act.account('in') });
+const G = agree({ S, kv, $, esc, sheet, stack, closeAll, toast, I, user: U.user, signIn: () => U.act.account('in'), admin: () => R.known() });
 const R = admin({ S, kv, $, esc, sheet, ask, toast, render, user: U.user, check: () => checkVersion() });
 const A = {
   ...M.act, ...C.act, ...D.act, ...U.act, ...R.act, ...V.act, ...G.act, live: v => { camOff(); L.open(v); },
@@ -662,7 +662,7 @@ await loadMine(); await tidy(); U.start(Promise.resolve()); render(); G.start();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
 // versions.json says which version everybody has (live) and which one is waiting to be tried (test). The administrator gets the waiting one first;
 // everybody else gets it as soon as the administrator releases it. That number is kept next to the accounts, so a release works at once.
-const VERSION = 'longbox-v40', ME = +VERSION.slice(9);
+const VERSION = 'longbox-v41', ME = +VERSION.slice(9);
 let nextV = '', nextRun = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
@@ -671,7 +671,10 @@ async function checkVersion() {
     Object.assign(R.now, { me: ME, live: Math.max(live, test && out >= test ? test : 0), test, out });
     if (live >= ME && window.bdRun) { localStorage.removeItem('lb.run'); localStorage.removeItem('lb.runtry'); }
     const want = test && (out >= test || R.first()) ? test : live, t = want === live ? root : await (await get(`v${want}/sw.js`)).text(); nextV = want > ME ? 'longbox-v' + want : ''; nextRun = want === live ? '' : 'v' + want;
-    const notes = (/^\/\/ NEW: (.+)$/m.exec(t)?.[1] || '').split(' | ').filter(Boolean); $('#up-n').innerHTML = notes.length ? `What's new:<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : 'A newer version is ready. Your comics stay exactly as they are.'; offerUpdate();
+    const notes = (/^\/\/ NEW: (.+)$/m.exec(t)?.[1] || '').split(' | ').filter(Boolean); $('#up-n').innerHTML = notes.length ? `What's new:<ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : 'A newer version is ready. Your comics stay exactly as they are.';
+    // Somebody who is new here starts with the newest released version at once, so nobody can begin in an older one that did not ask for the agreement. Only once, so a bad version can never go round in circles
+    if (nextV && G.fresh() && !sessionStorage.getItem('bd.new')) { sessionStorage.setItem('bd.new', '1'); return $('#up-yes').click(); }
+    offerUpdate();
   } catch { /* offline */ }
 }
 // Only on the main page and never over an open form. "Not Now" keeps it away until the app is opened again.

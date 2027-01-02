@@ -1,9 +1,10 @@
 // Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // The agreement (Terms of Use and Copyright), and the page where a new user accepts it before using the app.
-// Changed something important in the text? Give it a new number in V: everybody who accepted an older one is asked again.
+// Changed something important in the text? Give it a new number in V and say in CHANGED what is different: everybody who accepted an older one is asked again, once.
 import { hash } from './cloud.js';
 import { APP } from './data.js';
 export const V = '1.0', OWNER = 'Matan Adler', LINE = `Copyright \u00a9 2026\u20132027 ${OWNER}. All rights reserved.`;
+const CHANGED = [];   // for example ['Part 9: a new service for prices', 'Part 10: where photos are saved']
 const MAIL = ['matan2450', 'gmail.com'].join('@');   // put together here, so address-collecting robots do not find it in the code
 const TEXT = `<p><b>Version 1.0, 2 January 2027</b></p>
 <p>Copyright © 2026–2027 <b>Matan Adler</b>. All rights reserved.</p>
@@ -88,7 +89,7 @@ const TEXT = `<p><b>Version 1.0, 2 January 2027</b></p>
 <p>Copyright © 2026–2027 <b>Matan Adler</b>. All rights reserved. Boxdive is not connected to any comic publisher, price guide or grading company.</p>`.replaceAll('@MAIL@', `<a href="mailto:${MAIL}">${MAIL}</a>`), SHORT = `<ul><li>Boxdive is free, for your own private comic collection.</li><li>Your comics, photos and notes stay yours.</li><li>The app itself belongs to its owner. You may use it, but you may not copy it, republish it or sell it.</li><li>Prices are a guide, not an appraisal.</li><li>We save your collection so you don’t lose it, and we don’t sell your data.</li></ul>`;
 const BOX = 'By ticking this box and tapping <b>Agree and continue</b>, I agree to the Terms of Use and Copyright.';
 export function agree(x) {
-  const { S, kv, $, esc, sheet, stack, toast, user, signIn, I } = x, mine = () => S.items.some(i => !i.sample);
+  const { S, kv, $, esc, sheet, stack, closeAll, toast, user, signIn, admin, I } = x, mine = () => S.items.some(i => !i.sample);
   const has = () => kv.get('terms', null), ok = () => has()?.v === V, accept = () => { const r = { v: V, at: new Date().toISOString(), h: hash(TEXT) }; kv.set('terms', r); return r; };
   const plain = () => { const d = document.createElement('div'); d.innerHTML = TEXT.replace(/<\/(p|h3|li|dt|dd|div|ul|ol)>/g, '$&\n').replace(/<h3/g, '\n<h3').replace(/<hr>/g, '\n'); return 'BOXDIVE: TERMS OF USE AND COPYRIGHT\n\n' + d.textContent.replace(/\n{3,}/g, '\n\n').trim() + '\n'; };
   async function save() { const f = new File([plain()], `${APP} Terms of Use ${V}.txt`, { type: 'text/plain' }); try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) return void await navigator.share({ files: [f] }); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); } catch (e) { if (e?.name !== 'AbortError') toast('Saving did not work'); } }
@@ -103,9 +104,9 @@ export function agree(x) {
   let g = null, timer = 0; const rest = () => ['view', 'tabs'].map(i => document.getElementById(i));
   function shut() { clearInterval(timer); g?.remove(); g = null; rest().forEach(e => { if (e) e.inert = false; }); document.documentElement.classList.remove('gated'); }
   function gate(demo) {
-    if (g) return; const again = !demo && !!has(); g = document.createElement('div'); g.id = 'gate'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', 'Terms of Use and Copyright'); rest().forEach(e => { if (e) e.inert = true; }); document.documentElement.classList.add('gated');
+    if (g) return; const again = !demo && !!has(), inside = !!user(); g = document.createElement('div'); g.id = 'gate'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', 'Terms of Use and Copyright'); rest().forEach(e => { if (e) e.inert = true; }); document.documentElement.classList.add('gated');
     const first = () => `<div class="gin">${demo ? '<p class="gdemo">Only a preview. New users see this page before anything else.</p>' : ''}<header><img src="icons/icon-192.png" alt=""><h1>${again ? 'Our agreement has changed' : 'Welcome to ' + APP}</h1></header>
-      <p class="glead">${again ? 'Please read it and agree again to go on.' : `Before you start, please read and accept the agreement. You can use ${APP} only if you agree.`}</p><h2>The short version</h2>${SHORT}<h2>The full agreement</h2><div class="gtext terms" tabindex="0" role="region" aria-label="The full agreement">${TEXT}</div><button class="tlink" data-g="save">Save or print this text</button>
+      <p class="glead">${again ? 'Please read it and agree again to go on. We ask this only once for every change.' : `Before you start, please read and accept the agreement. You can use ${APP} only if you agree.`}</p>${again && CHANGED.length ? `<h2>What changed</h2><ul>${CHANGED.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}<h2>The short version</h2>${SHORT}<h2>The full agreement</h2><div class="gtext terms" tabindex="0" role="region" aria-label="The full agreement">${TEXT}</div><button class="tlink" data-g="save">Save or print this text</button>
       </div><footer><label class="tick"><input type="checkbox" id="gt"><span>${BOX}</span></label><button class="btn wide" data-g="yes" disabled>Agree and continue</button><div class="gtwo"><button data-g="no">I don't agree</button>${again || user() ? '' : '<button data-g="in">I already have an account</button>'}</div></footer>`;
     const no = () => `<div class="gin gno"><header><img src="icons/icon-192.png" alt=""><h1>You can't use ${APP} without agreeing</h1></header><p class="glead">That is fine. ${again ? `Your comics are still ${user() ? 'in your account' : 'on this phone'}. Write to us if you want help saving them: <a href="mailto:${MAIL}">${MAIL}</a>` : 'We saved nothing about you, and you can close this page.'}</p></div><footer><button class="btn wide" data-g="back">Read it again</button></footer>`;
     const show = h => { g.innerHTML = h; g.scrollTop = 0; }; show(first());
@@ -114,11 +115,13 @@ export function agree(x) {
       if (a === 'save') return save(); if (a === 'no') return show(no()); if (a === 'back') return show(first());
       if (a === 'yes') { if (!$('#gt', g)?.checked) return; if (!demo) accept(); shut(); toast(demo ? 'That was the preview' : 'Thank you. Have fun!'); return; }
       if (a === 'in') { if (demo) return toast('New users can sign in here'); g.hidden = true; signIn(); } });
-    // Somebody who has an account signs in first. An account from before this page existed needs no click
-    timer = setInterval(() => { if (!g || demo || again) return; if (user() || ok()) return shut(); g.hidden = stack.length > 0; }, 300);
+    // Somebody who has an account signs in first. After that start() looks whether that account already accepted
+    timer = setInterval(() => { if (!g || demo || again || inside) return; if (user() || ok()) { shut(); return void setTimeout(start, 6000); } g.hidden = stack.length > 0; }, 300);
     document.body.append(g); $('h1', g).tabIndex = -1; $('h1', g).focus({ preventScroll: true });
   }
-  // New here: no account, no comics, and nothing accepted yet. People who already used the app are only asked when they accepted an older version
-  function start() { const look = () => { if (stack.length) return setTimeout(look, 500); if (has() ? !ok() : !user() && !mine()) gate(); }; look(); }
-  return { start, setting, notice, ok, accept, read, check: () => { if (has() && !ok() && !g) start(); }, act: { terms: read, gatedemo: () => gate(true) } };
+  const fresh = () => !user() && !mine() && !has();
+  // Everybody has to accept once, except the administrator. Somebody who is signed in may have accepted on another phone, so their account is asked first
+  let wait = 0; function start() { clearTimeout(wait); const again = ms => { wait = setTimeout(start, ms); }; if (g || ok()) return; if (has() || !user()) return stack.length ? again(700) : gate(); const a = admin(); if (a === true) return; if (a === null || !kv.get('synced', 0) || Date.now() - began < 6000 || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return again(1500); closeAll(); gate(); }
+  const began = Date.now();
+  return { start, fresh, setting, notice, ok, accept, read, act: { terms: read, gatedemo: () => gate(true) } };
 }

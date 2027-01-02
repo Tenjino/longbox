@@ -11,3 +11,9 @@
 - A push with a higher version number goes only to the administrator. Everybody else keeps the released version until the administrator taps Release in Settings.
 - So a fix that everybody needs also waits for that tap. Say so to the user.
 - index.html, icons, vendor and data are shared by all versions. Do not change index.html in a way that the released version cannot handle.
+
+## A new user could start in the old version without the agreement (2 January 2027)
+- What happened: right after "Release", somebody who opened the app for the first time still got the old version until GitHub published again. That old version had no agreement page.
+- Cause: the release button reached people who already had the app, but new people get the files that GitHub published last. The test used only phones that already had the new version.
+- Rule: since v41 a new phone moves to the newest released version by itself. Test every release also as a brand-new visitor of the old version, and run "Update and publish" right after a release.
+- Times seen: 1
