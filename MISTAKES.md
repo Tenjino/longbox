@@ -24,3 +24,9 @@
 - Cause: "small changes don't ask" was my own rule in part 14.2. It was never agreed with the owner.
 - Rule: any change to the text of the agreement gets a new number in V and a line in CHANGED. Only spelling and layout do not.
 - Times seen: 1
+
+## The live camera put a new comic in an old series (2 January 2027)
+- What happened: a variant of Batman #3 (2025) was shown as Batman #3 (2016).
+- Cause: no library has that cover, so Google was asked. It gave only name and number, and the app took the series with the most issues. The barcode, which was in the picture, was never read by the live camera.
+- Rule: the barcode comes before Google. A name with more than one series is checked against the real date of the issue and the price on the cover, and what is still open gets a question mark (find.js place()). Test: livecode.py, lcclose.py, place.py.
+- Times seen: 1

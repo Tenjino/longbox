@@ -2,7 +2,7 @@
 import { kv, cacheGet, cachePut } from './store.js';
 import { local } from './api.js';
 import { SERIES, slug } from './data.js';
-import { near } from './scan.js';
+import { near, decodeUPC } from './scan.js';
 
 const IMG = 'https://comicvine.gamespot.com/a/uploads/', HOME = 'https://comicvine.gamespot.com/api/';
 export const connected = () => !!kv.get('cvkey', '');
@@ -132,6 +132,23 @@ export function match(o) {
   const fair = s => canHave(s, o.num) && (!o.year || !s.year || s.year <= o.year + 1), sc = s => (s.year && o.start ? -Math.min(Math.abs(s.year - o.start), 30) : 0) + (PUB(o.pub) === s.pub ? 12 : 0) + (s.vol ? 2 : 0) + Math.log2((s.count || 1) + 1);
   const same = sameName(o.name).filter(fair), pool = same.length ? same : search(o.name).filter(fair).slice(0, 12);
   return { sure: same.length > 0, list: pool.map(s => [sc(s), s]).sort((a, b) => b[0] - a[0]).map(x => x[1]) };
+}
+// A barcode that was read by eye or by Google can have a wrong digit. The last digit is a checksum over the others.
+const codeOk = t => { const d = t.padStart(13, '0'); let s = 0; for (let i = 0; i < 12; i++) s += +d[i] * (i % 2 ? 3 : 1); return (10 - s % 10) % 10 === +d[12]; };
+const dollars = p => { const t = String(p || ''), c = /(\d+)\s*(¢|cents?)/i.exec(t), m = /(\d+)[.,](\d\d)/.exec(t); return c ? +c[1] / 100 : m ? +m[1] + +m[2] / 100 : 0; };
+// Collected books are kept as series too, with volumes as their numbers
+const BOOK = /^(hc|sc|gn|tpb?|ogn|volume|vol\.?|book|collected)\b|\b(tpb|trade paperback|hardcover|softcover|omnibus|graphic novel|collected edition)\b/i;
+// A cover price that could not have been on a comic of that year
+const odd = (p, y) => !!p && !!y && (p >= 5.5 && y < 2018 || p >= 4.5 && y < 2012 || p >= 3.5 && y < 2006 || p <= .35 && y > 1980 || p <= 1 && y > 1993 || p <= 2.25 && y > 2007 || p <= 2.99 && y > 2020);
+// From what Google read to one series. Many series started again from #1, so the name and the number are not enough:
+// the barcode decides, then the real date of that issue and the price on the cover. doubt: two of them fit about equally well.
+export async function place(o) {
+  const b = decodeUPC(String(o.code || '')); if (b && (b.book || b.num) && codeOk(b.upc)) { const l = await byBarcode(b).catch(() => []), me = squash(o.name).replace(/^the(?=.{3})/, ''), hit = (l.exact || b.book) && l.filter(e => { const q = squash(e.s.name).replace(/^the(?=.{3})/, ''); return q === me || q.includes(me) || me.includes(q); }); if (hit?.length === 1) return { sure: true, list: [hit[0].s], num: hit[0].num || o.num, variant: [b.cover > 1 ? `Cover ${b.cover}` : '', b.printing > 1 ? `Printing ${b.printing}` : ''].filter(Boolean).join(', '), upc: b.upc, doubt: false }; }
+  const m = match(o), same = sameName(o.name).filter(s => canHave(s, o.num)); if (!o.num || same.length < 2) return { ...m, num: o.num, doubt: false };
+  const p = dollars(o.price), US = PUB(o.pub), l = await Promise.all(same.slice(0, 14).map(async s => {
+    const d = await seriesFile(s.slug).catch(() => null), i = d?.issues.find(i => String(i[1]) === String(o.num)), y = +(i?.[3] || '').slice(0, 4) || 0;
+    return [(o.year && y ? (d => d ? 1 - 2.5 * Math.min(d, 5) : 0)(Math.abs(y - o.year)) : 0) + (o.start && s.year ? -Math.min(Math.abs(s.year - o.start), 12) : 0) + (US === s.pub ? 12 : 0) + (i ? 4 : 0) + (s.vol ? 4 : 0) + Math.min(4, Math.log2((s.count || 1) + 1)) - (odd(p, y || s.year) ? 40 : 0) - (i && BOOK.test(i[2] || '') !== p > 12 ? 9 : 0), s];
+  })); l.sort((a, b) => b[0] - a[0]); return { sure: true, list: l.map(e => e[1]), num: o.num, doubt: l[0][0] - l[1][0] < 4 };
 }
 export async function seriesInfo(d) {
   if (d.info || !d.vol) return d.info || null; const c = await cacheGet('i' + d.vol).catch(() => null); if (c) return d.info = c; if (!connected()) return null;

@@ -1,6 +1,7 @@
 // Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // Live values: the camera picture with a price tag on every comic in it. The looking itself happens in eyes.js.
 import { ballpark } from './ballpark.js';
+import { decodeUPC } from './scan.js';
 import { steady, still as rest, then, undo, move } from './steady.js';
 export function live(x) {
   const { S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf, openIssue } = x;
@@ -63,14 +64,14 @@ export function live(x) {
     const keyFor = it => it.cid ? `${it.cid}|${it.vn || 0}` : `${it.ss || it.series}|${it.num}|${it.variant || ''}`;
     function gather(t0) {
       for (const t of view) {
-        if (!t.p || t.book || t.state !== 'sure') { since.delete(t.id); continue; } const weak = t.weak && !named.has(t.id);
+        if (!t.p || t.book || t.state !== 'sure') { since.delete(t.id); continue; } const weak = t.weak && !named.has(t.id) || !!t.p.doubt;
         const key = keyFor(t.p.it); if (t.p.mine) { owned.add(key); continue; }
         const s = since.get(t.id); if (!s || s.key !== key) { since.set(t.id, { key, at: t0 }); continue; } if (t0 - s.at < (weak ? 3500 : 500)) continue; // the name has to hold for a moment, a weak one longer
         const got0 = done.get(key); if (got0?.chk && !weak) { got0.chk = 0; if (got0.id) x.sureTray(got0.id); } // it looked doubtful before, now it is sure
         const was = by.get(t.id); if (was === key) continue; by.set(t.id, key);
         // A closer look gave this comic another name: take the first one out of the tray again, unless another comic brought it in too
         if (was && ![...by.values()].includes(was)) { const e = done.get(was); if (e) { done.delete(was); e.gone = 1; if (e.id) x.dropTray(e.id); } }
-        if (done.has(key)) continue; const e = { it: { ...t.p.it, ...(t.p.it.vn ? { vn: t.p.it.vn } : {}) }, usd: t.p.usd || 0, rough: t.p.rough, chk: weak ? 1 : 0, shot: shot(t) }; done.set(key, e); queue.push(e); fly(t, e.shot); busyDraw = true;
+        if (done.has(key) || !t.p.it.cid && [...done.values()].some(e => e.it.ss && e.it.ss === t.p.it.ss && String(e.it.num) === String(t.p.it.num))) continue; const e = { it: { ...t.p.it, ...(t.p.it.vn ? { vn: t.p.it.vn } : {}) }, usd: t.p.usd || 0, rough: t.p.rough, chk: weak ? 1 : 0, shot: shot(t) }; done.set(key, e); queue.push(e); fly(t, e.shot); busyDraw = true;
       }
       if (since.size > 300) since.clear(); if (queue.length && !busy) put();
     }
@@ -94,7 +95,7 @@ export function live(x) {
     function draw() {
       if (!W) return; const [k, ox, oy] = map(), t0 = performance.now(), RW = root.clientWidth, RH = root.clientHeight, d = base ? then(undo(base), now) : rest(), spin = Math.atan2(d[1], d[0]), seen = new Set(); let moving = false;
       // Only comics that are really on the screen count: the camera sees a little more than the phone shows
-      const shown = list.map(t => ({ t, at: spot(t.b, d, k, ox, oy) })).filter(({ at: [cx, cy, w, h] }) => (Math.min(cx + w / 2, RW) - Math.max(cx - w / 2, 0)) / w > .42 && (Math.min(cy + h / 2, RH) - Math.max(cy - h / 2, 0)) / h > .42), n = shown.length; view = shown.map(s => s.t); if (sweep) gather(t0); askQuietly(t0);
+      const shown = list.map(t => ({ t, at: spot(t.b, d, k, ox, oy) })).filter(({ at: [cx, cy, w, h] }) => (Math.min(cx + w / 2, RW) - Math.max(cx - w / 2, 0)) / w > .42 && (Math.min(cy + h / 2, RH) - Math.max(cy - h / 2, 0)) / h > .42), n = shown.length; view = shown.map(s => s.t); if (sweep) gather(t0); codeLook(t0); askQuietly(t0);
       // The most expensive one gets the gold frame. It keeps it until another one is clearly higher, so the frame does not jump around.
       const worthy = view.filter(t => t.p?.usd > 0), rich = worthy.reduce((a, t) => !a || t.p.usd > a.p.usd ? t : a, null), cur = worthy.find(t => t.id === best);
       if (worthy.length < 2) { if (!worthy.length || t0 - bestAt > 900) best = null; } else if (!cur ? t0 - bestAt > 350 || best == null : rich.p.usd > cur.p.usd * 1.02) best = rich.id; if (worthy.some(t => t.id === best)) bestAt = t0;
@@ -127,13 +128,13 @@ export function live(x) {
     }
     function words(n) {
       if (blocked) return; const got = view.filter(t => t.p), s = got.reduce((a, t) => a + (t.p.maybe ? 0 : t.p.usd || 0), 0), hot = view.find(t => t.id === best);
-      if (ready) { top.innerHTML = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}${autoBusy ? `<small>Asking Google about ${autoBusy}</small>` : hot ? `<small>Top: ${esc(hot.p.it.series)} #${esc(hot.p.it.num)}</small>` : ''}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + tag(s) : ''; }
+      if (ready) { top.innerHTML = n ? `${got.length} of ${n} ${n === 1 ? 'comic' : 'comics'}${autoBusy ? `<small>Asking Google about ${autoBusy}</small>` : n === 1 && !got.length && (codeTries.get(view[0].id) || 0) > 9 ? '<small>Move closer to its barcode</small>' : hot ? `<small>Top: ${esc(hot.p.it.series)} #${esc(hot.p.it.num)}</small>` : ''}` : 'Point at your comics'; sumEl.textContent = s ? (got.some(t => t.p.rough) ? '~' : '') + tag(s) : ''; }
       if (ready && sweep) {
         const mineNow = [...done.values()].filter(e => !e.old), worthAll = mineNow.reduce((a, e) => a + (e.usd || 0), 0), wait = view.some(t => !t.p && t.state === 'looking');
         top.innerHTML = `${mineNow.length ? `${mineNow.length} collected` : 'Move slowly over your comics'}<small>${speed > .55 && wait ? 'A little slower' : owned.size ? `${owned.size} you already have` : mineNow.length ? 'Keep going' : 'Every comic goes in the tray by itself'}</small>`; sumEl.textContent = worthAll ? '~' + tag(worthAll) : '';
       }
       const inTray = x.trayItems().length, tb = $('.ltray', root); tb.hidden = !inTray && !sweep; $('b', tb).textContent = inTray; $('[data-act=sweep]', root).hidden = frozen; $('[data-act=freeze]', root).hidden = sweep;
-      const add = $('[data-act=alladd]', root), fresh = got.filter(t => !t.p.mine && !t.book && t.state === 'sure').length; add.hidden = !fresh || sweep; tb.hidden ||= !add.hidden; add.textContent = `Add ${fresh}`;
+      const add = $('[data-act=alladd]', root), fresh = got.filter(t => !t.p.mine && !t.p.doubt && !t.book && t.state === 'sure').length; add.hidden = !fresh || sweep; tb.hidden ||= !add.hidden; add.textContent = `Add ${fresh}`;
       const rest = $('[data-act=lrest]', root), left = n - got.length; rest.hidden = !frozen || !left; rest.disabled = asking; rest.textContent = asking ? 'Asking' : left === 1 ? 'Name the last one' : `Name ${left} more`;
     }
     // A tiny grey copy of every camera picture is enough to know how the phone moved
@@ -168,16 +169,43 @@ export function live(x) {
     const res = new Map(), known = t => { const r = res.get(t.id); return tell(r ? { ...t, ...r, b: t.b } : t); }, tell = t => named.has(t.id) ? { ...t, state: 'sure', p: named.get(t.id) } : { ...t, p: t.state === 'sure' || t.state === 'maybe' ? price(t) : null };
     // Covers the library doesn't know: put them on one numbered sheet and let the photo finder name them all in one look
     async function learn(b, it, still0 = still) {
-      try { const w = b[2] - b[0], h = b[3] - b[1], x0 = Math.max(0, b[0]), y0 = Math.max(0, b[1]); if (w < 90 || b[0] < -w * .1 || b[1] < -h * .1 || b[2] > W + w * .1 || b[3] > H + h * .1) return; const img = await createImageBitmap(still0, x0, y0, Math.min(W, b[2]) - x0, Math.min(H, b[3]) - y0), id = `n:${it.cid || it.series + '|' + it.num}|${it.variant || ''}`;
-        const all = learned(), { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book } = it; all[id] = { at: Date.now(), it: { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book, sales: [] } }; for (const k of Object.keys(all).sort((a, b) => all[a].at - all[b].at).slice(0, -300)) delete all[k]; kv.set('learned', all); namer?.postMessage({ t: 'own', id, cid: 0, sig: 1, img }, [img]); } catch { /* only a shortcut for next time */ }
+      try { const w = b[2] - b[0], h = b[3] - b[1], x0 = Math.max(0, b[0]), y0 = Math.max(0, b[1]); if (w < 90 || b[0] < -w * .1 || b[1] < -h * .1 || b[2] > W + w * .1 || b[3] > H + h * .1) return; learnImg(await createImageBitmap(still0, x0, y0, Math.min(W, b[2]) - x0, Math.min(H, b[3]) - y0), it); } catch { /* only a shortcut for next time */ }
     }
+    function learnImg(img, it, wrong) { // wrong: what this same cover was taken for until now
+      try { const id = `n:${it.cid || it.series + '|' + it.num}|${it.variant || ''}`;
+        const all = learned(), { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book } = it; for (const k of Object.keys(all)) if (k === wrong && k !== id) { delete all[k]; namer?.postMessage({ t: 'own', id: k }); } all[id] = { at: Date.now(), it: { series, num, pub, year, ss, syear, cid, img: pic, name, grade, variant, book, sales: [], code: it.code || 0 } }; for (const k of Object.keys(all).sort((a, b) => all[a].at - all[b].at).slice(0, -300)) delete all[k]; kv.set('learned', all); namer?.postMessage({ t: 'own', id, cid: 0, sig: 1, img }, [img]); } catch { /* only a shortcut for next time */ }
+    }
+    // The barcode names the exact cover, also of new comics and variants that no library shows. So every comic that the camera does not surely know is searched for one,
+    // a quick try at a time in its own worker. Only then Google is asked.
+    const codeTries = new Map(), read1 = new Map(), waitFor = new Map(), CODES = 8, needsCode = t => !named.get(t.id)?.code && (!t.p || t.weak || named.has(t.id) || !!t.own && learned()[t.own] && !learned()[t.own].it.code); let codes = null, codeBusy = 0, codeN = 0, codeAt = 0;
+    function codeRead(c, n, tilt) {
+      if (!codes) { codes = new Worker(new URL('./codes.js', import.meta.url)); codes.onmessage = e => { const f = waitFor.get(e.data.k); waitFor.delete(e.data.k); f?.(e.data.text); }; codes.onerror = () => { for (const f of waitFor.values()) f(''); waitFor.clear(); }; }
+      return createImageBitmap(c).then(img => new Promise(done => { const k = ++codeN; waitFor.set(k, done); codes.postMessage({ k, n, tilt, img, base: new URL('vendor/', document.baseURI).href }, [img]); setTimeout(() => { if (waitFor.delete(k)) done(''); }, 9000); }));
+    }
+    const cutOut = (s, [x0, y0, x1, y1]) => { x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(x1 - x0)); c.height = Math.max(1, Math.round(y1 - y0)); c.getContext('2d').drawImage(s, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height); return c; };
+    // Two equal readings, or one that stands in the library exactly like this
+    let whole1 = null; // the last comic that was alone and whole in the picture. Somebody who then moves closer to its barcode still means that comic
+    async function codeSays(id, text, c) {
+      const d = text && decodeUPC(text); if (!d || !d.book && d.add?.length !== 5) return false; const e = await x.fromCode(d).catch(() => null), again = read1.get(id) === d.upc + d.add; read1.set(id, d.upc + d.add); if (!e?.o || !e.exact && !again) return false;
+      const it = { sales: [], ...e.o, code: 1 }, wrong = list.find(t => t.id === id)?.own; named.set(id, { ...price({ it }), code: 1 }); asked.add(id); if (c) createImageBitmap(c).then(img => learnImg(img, it, wrong)).catch(() => {}); list = list.map(known); busyDraw = true; draw.sum = ''; return true;
+    }
+    async function codeLook(t0) {
+      if (codeBusy || asking || frozen || !ready || t0 - codeAt < 160 || speed > .3) return; const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]);
+      const l = view.filter(t => needsCode(t) && (codeTries.get(t.id) || 0) < (t.p && !t.weak ? 12 : 40)).map(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; return { t, b: [cx - w, cy - h, cx + w, cy + h], n: codeTries.get(t.id) || 0 }; }).filter(({ b }) => Math.min(b[2] - b[0], b[3] - b[1]) > 230).sort((a, b) => a.n - b.n)[0]; const near1 = whole1 && t0 - whole1.at < 25000 && !named.get(whole1.id)?.code;
+      if (!l) { if (view.length || !near1 || whole1.n > 60) return; codeBusy = 1; codeAt = t0; try { const c = cutOut(vid, [0, 0, W, H]); if (await codeSays(whole1.id, await codeRead(c, [3, 0, 1, 2][whole1.n++ % 4], 0), whole1.c)) { const o = named.get(whole1.id).it; toast(`${o.series}${o.num ? ' #' + o.num : ''}. Move back to see its price.`); navigator.vibrate?.(50); } } catch { /* the next picture */ } codeBusy = 0; codeAt = performance.now(); return; }
+      const cut = l.b[0] < 2 || l.b[1] < 2 || l.b[2] > W - 2 || l.b[3] > H - 2;
+      codeBusy = 1; codeAt = t0; if (codeTries.size > 300) codeTries.clear(); codeTries.set(l.t.id, l.n + 1); try { const c = cutOut(vid, l.b); if (!cut && view.length === 1) whole1 = { id: l.t.id, c, at: t0, n: 0 }; if (await codeSays(l.t.id, await codeRead(c, l.n, l.t.tilt || 0), cut ? near1 ? whole1.c : null : c) && cut && near1) named.set(whole1.id, named.get(l.t.id)); } catch { /* the next picture */ } codeBusy = 0; codeAt = performance.now();
+    }
+    // Before Google: all the ways to read a barcode, one after the other
+    async function codeAll(s, l) { for (const t of l) { if (!needsCode(t)) continue; const c = cutOut(s, t.b); if (Math.min(c.width, c.height) < 200) continue; for (let n = 0; n < CODES; n++) if (await codeSays(t.id, await codeRead(c, n, t.tilt || 0).catch(() => ''), c)) break; } return l.filter(t => !named.get(t.id)?.code); }
     // The same without tapping: a comic that the phone does not know after several looks goes to Google in the background, a few together
     const born = new Map(), asked = new Set(); let autoAt = 0, autoN = 0, autoBusy = 0;
     async function askQuietly(t0) {
       if (autoBusy || asking || frozen || autoN >= 15 || t0 - autoAt < 7000 || speed > .2 || !x.finderOn() || S.set.auto === 0) return;
-      const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]), l = view.filter(t => !asked.has(t.id) && (!t.p && (t.state === 'unknown' || t.tries >= 3 && t0 - (born.get(t.id) || t0) > 5000) || sweep && t.p && !t.p.mine && t.weak && !named.has(t.id) && t.tries >= 4)).map(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; return { id: t.id, b: [cx - w, cy - h, cx + w, cy + h] }; }).filter(({ b }) => b[0] > -9 && b[1] > -9 && b[2] < W + 9 && b[3] < H + 9 && b[2] - b[0] > 110).slice(0, 8);
+      const d = then(undo(base || rest()), now), z = Math.hypot(d[0], d[1]), big = t => Math.min(t.b[2] - t.b[0], t.b[3] - t.b[1]) * z > 230; if (view.some(t => big(t) && needsCode(t) && !t.p && (codeTries.get(t.id) || 0) < CODES)) return; // its barcode comes first
+      const l = view.filter(t => !asked.has(t.id) && (!t.p && (t.state === 'unknown' || t.tries >= 3 && t0 - (born.get(t.id) || t0) > 5000) || sweep && t.p && !t.p.mine && t.weak && !named.has(t.id) && t.tries >= 4)).map(t => { const [cx, cy] = move(d, (t.b[0] + t.b[2]) / 2, (t.b[1] + t.b[3]) / 2), w = (t.b[2] - t.b[0]) * z / 2, h = (t.b[3] - t.b[1]) * z / 2; return { id: t.id, b: [cx - w, cy - h, cx + w, cy + h] }; }).filter(({ b }) => b[0] > -9 && b[1] > -9 && b[2] < W + 9 && b[3] < H + 9 && b[2] - b[0] > 110).slice(0, 8);
       if (!l.length) return; autoBusy = l.length; autoAt = t0; autoN++; draw.sum = ''; const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(vid, 0, 0, W, H);
-      try { const out = await x.identifyMany(numbered(c, l), l.length); for (const t of l) asked.add(t.id); for (let i = 0; i < l.length; i++) { const full = out[i] && await itemFrom(out[i]); if (full) { named.set(l[i].id, price({ it: full })); learn(l[i].b, full, c); } } list = list.map(known); busyDraw = true; }
+      try { const out = await x.identifyMany(numbered(c, l), l.length); for (const t of l) asked.add(t.id); for (let i = 0; i < l.length; i++) { if (named.get(l[i].id)?.code) continue; const full = out[i] && await itemFrom(out[i]); if (full) { named.set(l[i].id, { ...price({ it: full.it }), ...(full.doubt ? { doubt: 1, maybe: 1 } : {}) }); if (!full.doubt) learn(l[i].b, full.it, c); } } list = list.map(known); busyDraw = true; }
       catch (e) { autoAt = performance.now() + (e.message === 'limit' ? 6e5 : 3e4); if (e.message === 'key') autoN = 99; }
       autoBusy = 0; draw.sum = ''; busyDraw = true;
     }
@@ -186,16 +214,17 @@ export function live(x) {
       part.forEach((t, i) => { const X = i % nc * (cw + 12) + 6, Y = Math.floor(i / nc) * (ch + 56), w = t.b[2] - t.b[0], h = t.b[3] - t.b[1], f = Math.min(cw / w, ch / h); k.drawImage(still, t.b[0], t.b[1], w, h, X + (cw - w * f) / 2, Y + (ch - h * f) / 2, w * f, h * f); k.fillStyle = '#c1121f'; k.fillRect(X, Y + ch + 4, cw, 46); k.fillStyle = '#fff'; k.fillText(i + 1, X + cw / 2, Y + ch + 40); });
       return c.toDataURL('image/jpeg', .85);
     }
-    const itemFrom = async o => { const { sure, list: l2 } = x.match(o), more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year }, it = sure ? await x.details(l2[0], o.num, more) : { series: o.name, num: o.num, pub: o.pub, sales: [], book: o.num ? 0 : 1, ...more }; return { sales: [], ...it }; };
+    const itemFrom = async o => { const { sure, list: l2, num, variant, upc, doubt } = await x.place(o), more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: variant || o.variant, year: o.year, ...(upc ? { upc } : {}) }, it = sure ? await x.details(l2[0], num, more) : { series: o.name, num: o.num, pub: o.pub, sales: [], book: o.num ? 0 : 1, ...more }; return { it: { sales: [], ...it }, doubt }; };
     async function ask(l) {
-      if (!l.length || asking) return; if (!x.finderOn()) return x.finderSheet(() => ask(l));
-      asking = true; draw(); let got = 0; const ids = new Set(l.map(t => t.id)), many = l.length > 1;
+      if (!l.length || asking) return; let got = 0;
+      if (!x.finderOn()) { asking = true; draw(); const rest = await codeAll(still, l).catch(() => l); asking = false; list = list.map(known); draw(); if (rest.length) x.finderSheet(() => ask(rest)); return; }
+      asking = true; draw(); const ids = new Set(l.map(t => t.id)), many = l.length > 1;
       for (let w = 0; !exact && w < 40; w++) await new Promise(f => setTimeout(f, 150)); l = (many ? view : list).filter(t => !t.p && (many || ids.has(t.id)));
       try {
         for (let a = 0; a < l.length; a += 12) {
-          const part = l.slice(a, a + 12);
+          const all = l.slice(a, a + 12), part = await codeAll(still, all); got += all.length - part.length; list = list.map(known); draw(); if (!part.length) continue;
           const out = await x.identifyMany(numbered(still, part), part.length);
-          for (let i = 0; i < part.length; i++) { const o = out[i]; if (!o) continue; const full = await itemFrom(o); named.set(part[i].id, price({ it: full })); got++; learn(part[i].b, full); }
+          for (let i = 0; i < part.length; i++) { const o = out[i]; if (!o) continue; const full = await itemFrom(o); named.set(part[i].id, { ...price({ it: full.it }), ...(full.doubt ? { doubt: 1, maybe: 1 } : {}) }); got++; if (!full.doubt) learn(part[i].b, full.it); }
           list = list.map(known); draw();
         }
         if (got < l.length) toast(got ? `${l.length - got} could not be named` : 'None of them could be named. Try closer.');
@@ -205,7 +234,7 @@ export function live(x) {
     // How long a comic waits for its name, to show in Settings
     const waits = []; const tally = () => { if (waits.length > 2) kv.set('speed', { find: m.ms?.[0] || m.ms || 0, name: m.ms?.[1] || 0, wait: Math.round(waits.slice().sort((a, b) => a - b)[Math.floor(waits.length / 2)]), n: waits.length, chip, at: Date.now() }); };
     const hear = e => { if (e.t === 'seen') { lastLook = performance.now(); for (const t of e.list) if (!born.has(t.id)) born.set(t.id, performance.now()); if (born.size > 500) born.clear(); sent = 0; if (old) { old = false; return; } if (e.still === frozen && frozen) exact = true; base = info; list = e.list.map(t => known(t)); m.ms = e.ms; busyDraw = true; draw(); } else if (e.t === 'name') { if (e.state === 'sure' && res.get(e.id)?.state !== 'sure' && born.has(e.id)) waits.push(performance.now() - born.get(e.id)); res.set(e.id, e); if (res.size > 400) res.delete(res.keys().next().value); const i = list.findIndex(t => t.id === e.id); if (i >= 0) { list[i] = known({ ...list[i], ...e, b: list[i].b }); busyDraw = true; draw(); } } else if (e.t === 'fail') { sent = 0; if (e.what === 'load') state(); } else state(); };
-    function stop() { if (on) tally(); on = false; sweep = false; lock?.release?.().catch(() => {}); heard.delete(hear); stream?.getTracks().forEach(t => t.stop()); stream = null; eyes?.postMessage({ t: 'clear' }); }
+    function stop() { if (on) tally(); on = false; sweep = false; lock?.release?.().catch(() => {}); heard.delete(hear); stream?.getTracks().forEach(t => t.stop()); stream = null; eyes?.postMessage({ t: 'clear' }); codes?.terminate(); codes = null; waitFor.clear(); }
     m.onclose = stop; m.live = 1; if (location.hostname === 'localhost') window.__live = m; m.peek = () => list;
     m.act = {
       wakeup, sweep: () => setSweep(!sweep), ltray: () => { if (x.trayItems().length) x.openTray(); else toast('The tray is still empty'); },
@@ -213,7 +242,7 @@ export function live(x) {
       ltap: async id => { const t = list.find(t => t.id === +id); if (!t?.p) return; const s = x.bySlug(t.p.it.ss); const it = t.p.it, o = t.p.mine || !s ? it : { ...await x.details(s, it.num, it.variant ? { variant: it.variant } : {}), cid: it.cid }; if (it.vn && !t.p.mine) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) { o.main = o.img; o.img = u; } } openIssue(o); },
       lask: id => { if (!frozen) m.act.freeze(); ask(list.filter(t => t.id === +id)); },
       lrest: () => ask(view.filter(t => !t.p)),
-      alladd: async () => { const l = view.filter(t => t.p && !t.p.mine && !t.book && t.state === 'sure').map(t => t.p.it); for (const it of l) if (it.vn) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) it.img = u; } x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
+      alladd: async () => { const l = view.filter(t => t.p && !t.p.mine && !t.p.doubt && !t.book && t.state === 'sure').map(t => t.p.it); for (const it of l) if (it.vn) { const u = (await x.otherCovers(it.cid))[it.vn - 1]; if (u) it.img = u; } x.toTray(l); toast(`${l.length} in the tray. Check them there.`); },
     };
     (async () => { heard.add(hear); wake(); state(); await x.build(S.catalog.series).catch(() => {}); try { stream = await navigator.mediaDevices.getUserMedia(CAM); if (!on) return stop(); vid.srcObject = stream; await vid.play().catch(() => {}); if (v === 'sweep') setSweep(true); } catch { blocked = true; state(); } vid.requestVideoFrameCallback?.(onPic); tick(); })();
   }

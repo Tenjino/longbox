@@ -3,7 +3,7 @@ import { APP, VAULT, TERMS, SERIES, CHAR_HINTS, ALSO, TEAMS, slug } from './data
 import * as db from './store.js';
 import { setRough, valueOf, appValue, decade, worthLinks, parseSales, gradeKey, median } from './value.js';
 import { rates, news, local } from './api.js';
-import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, onlyOne, withNumber, canHave, fromCover, byBarcode, match, bySlug, connected, connect, disconnect, otherCovers, total as listed } from './find.js';
+import { seriesFile, seriesInfo, issueInfo, search, searchLive, build, rebuild, parse, resolve, sameName, onlyOne, withNumber, canHave, fromCover, byBarcode, match, place, bySlug, connected, connect, disconnect, otherCovers, total as listed } from './find.js';
 import { readBarcode, liveReader, readCover, numberFrom, readSlabCode } from './scan.js';
 import { finderOn, finderOff, finderConnect, identify, identifyMany } from './finder.js';
 import { more } from './more.js';
@@ -358,7 +358,7 @@ function form(o, photo) {
     if (m.busy) return; m.busy = true; try { await keep(sure === true); } finally { m.busy = false; }
   };
   const keep = async sure => {
-    const val = i => $('#f-' + i, el).value.trim(); if (!val('series') || !val('num') && !o.book) return toast('Add a series and an issue number');
+    const val = i => $('#f-' + i, el).value.trim(); if (!val('series')) return toast('Type the name of the series or the book'); if (!val('num') && !o.book) return ask('Is this a book?', 'There is no issue number. Trade paperbacks, hardcovers and omnibuses often have none, so that is fine.', 'Yes, it is a book', () => { o.book = 1; m.save(); });
     const num = val('num').replace(/^#/, ''), paid = parseFloat(val('paid').replace(/[^\d.]/g, ''));
     const it = { ...o, id: editing ? o.id : crypto.randomUUID(), series: val('series'), num, year: +val('year') || 0, pub: val('pub'), grade: val('grade'), variant: val('variant'), paid: Number.isFinite(paid) ? paid / S.fx.rates[S.set.cur] : null, chars: editing ? o.chars || [] : guessChars({ ...o, series: val('series') }), extra: val('chars').split(',').map(x => x.trim()).filter(Boolean), notes: val('notes'), box: M.addBox(val('box')), tray: undefined, worth: editing && val('grade') !== (o.grade || 'Raw') ? null : o.worth, added: o.added || Date.now(), sales: o.sales || [] };
     if (!editing) { const g = grailFor(it); it.sales = (g?.sales || []).map(s => ({ ...s, builtin: 1 })); if (g) { it.img ||= g.img; it.key = 1; } }
@@ -515,8 +515,8 @@ async function hunt(photo, extra = {}) {
   catch (e) { hush(); toast({ key: 'Google did not accept your key. Open Settings to change it.', limit: 'Google\'s free limit is used up for now. Try again in a minute, or tomorrow.' }[e.message] || 'The photo finder is not answering. Try again in a minute.'); return false; }
   hush(); if (!o) { toast('The finder could not tell which comic this is. Try a straighter photo of the whole cover.'); return false; }
   const more = { grade: o.grade ? 'CGC ' + (+o.grade).toFixed(1) : 'Raw', variant: o.variant, year: o.year, upc: extra.upc, tray: extra.tray };
-  let { sure, list } = match(o); if (!sure && connected()) { await searchLive(o.name).catch(() => {}); ({ sure, list } = match(o)); }
-  if (sure) await known(list[0], o.num, more, photo); else form({ series: o.name, num: o.num, pub: o.pub, book: o.num ? 0 : 1, ...more }, photo);
+  if (!match(o).sure && connected()) await searchLive(o.name).catch(() => {}); const { sure, list, num, variant, upc } = await place(o); if (variant) more.variant = variant; more.upc ||= upc;
+  if (sure) await known(list[0], num, more, photo); else form({ series: o.name, num: o.num, pub: o.pub, book: o.num ? 0 : 1, ...more }, photo);
   toast(`This looks like ${o.name}${o.num ? ' #' + o.num : ''}. Check it before saving.`); return true;
 }
 async function still(c) {
@@ -541,8 +541,8 @@ async function still(c) {
 /* ---------- actions ---------- */
 const M = more({ price: ids => D.fresh(ids), S, kv, db, $, esc, nkey, cover, tile, toast, sheet, pop, closeAll, render, money, nn, ref, stack, photos, day, track, field, inp, burst, form, openIssue, openRun, lookup, worthForm, GRADES, SYM, I, grailFor, doubles, say, grab, readBarcode, ask, fresh, learn, go, runGroups, cls, who, imgOf });
 setRough(o => ballpark(o, M.rowFor(o)));
-const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, trayItems: M.trayItems, dropTray: M.dropTray, sureTray: M.sureTray, openTray: M.openTray, beep: M.beep, finderOn, finderSheet, identifyMany, match });
-const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn, I, ref, render, valueOf, keyOf: M.keyOf, rowFor: M.rowFor, field, pop, redraw: () => redraw(), finderSheet, form, track, grab, bySlug, build, match, details: M.details, otherCovers, fromCode: M.fromCode, names: L.names, issueInfo });
+const L = live({ S, kv, $, esc, sheet, toast, stack, money, valueOf, keyOf: M.keyOf, keyRow: M.rowFor, openIssue, photos, bySlug, build, otherCovers, details: M.details, toTray: M.liveTray, trayItems: M.trayItems, dropTray: M.dropTray, sureTray: M.sureTray, openTray: M.openTray, beep: M.beep, finderOn, finderSheet, identifyMany, place, fromCode: M.fromCode });
+const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn, I, ref, render, valueOf, keyOf: M.keyOf, rowFor: M.rowFor, field, pop, redraw: () => redraw(), finderSheet, form, track, grab, bySlug, build, match, place, details: M.details, otherCovers, fromCode: M.fromCode, names: L.names, issueInfo });
 const D = daily({ S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, ref, render, I, track, keep: C.keep });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const V = howto({ I, $, esc, sheet, stack, money, S, close, begin: (way, act, v) => { go('scan'); A.fast(way); act === 'live' ? A.live(v) : camOn(); } });
@@ -662,7 +662,7 @@ await loadMine(); await tidy(); U.start(Promise.resolve()); render(); G.start();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
 // versions.json says which version everybody has (live) and which one is waiting to be tried (test). The administrator gets the waiting one first;
 // everybody else gets it as soon as the administrator releases it. That number is kept next to the accounts, so a release works at once.
-const VERSION = 'longbox-v44', ME = +VERSION.slice(9);
+const VERSION = 'longbox-v45', ME = +VERSION.slice(9);
 let nextV = '', nextRun = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;
