@@ -46,7 +46,7 @@ jobs:
       - name: Fetch new issues, covers and news
         run: node scripts/update.mjs
         continue-on-error: true
-        env: { COMICVINE_KEY: "${{ github.event_name != 'push' && secrets.COMICVINE_KEY || '' }}" }
+        env: { COMICVINE_KEY: '' }  # PAUSED on 2 January 2027 until Comic Vine answers (the owner told them so). To go on: "${{ github.event_name != 'push' && secrets.COMICVINE_KEY || '' }}" and switch covers, prints, keys and fill on again
       - name: Save the new data
         run: |
           git config user.name longbox-bot
