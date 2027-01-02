@@ -662,7 +662,7 @@ await loadMine(); await tidy(); U.start(Promise.resolve()); render(); G.start();
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
 // versions.json says which version everybody has (live) and which one is waiting to be tried (test). The administrator gets the waiting one first;
 // everybody else gets it as soon as the administrator releases it. That number is kept next to the accounts, so a release works at once.
-const VERSION = 'longbox-v41', ME = +VERSION.slice(9);
+const VERSION = 'longbox-v42', ME = +VERSION.slice(9);
 let nextV = '', nextRun = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

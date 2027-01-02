@@ -5,7 +5,9 @@ import { hash } from './cloud.js';
 import { APP } from './data.js';
 export const V = '1.0', OWNER = 'Matan Adler', LINE = `Copyright \u00a9 2026\u20132027 ${OWNER}. All rights reserved.`;
 const CHANGED = [];   // for example ['Part 9: a new service for prices', 'Part 10: where photos are saved']
-const MAIL = ['matan2450', 'gmail.com'].join('@');   // put together here, so address-collecting robots do not find it in the code
+// Small changes do not ask anybody again, but part 14.2 promises to show them in Settings with their date
+const SMALL = '2 January 2027: new contact address';
+const MAIL = ['boxdive.app', 'gmail.com'].join('@');   // put together here, so address-collecting robots do not find it in the code
 const TEXT = `<p><b>Version 1.0, 2 January 2027</b></p>
 <p>Copyright © 2026–2027 <b>Matan Adler</b>. All rights reserved.</p>
 <h3>The short version</h3>
@@ -96,7 +98,7 @@ export function agree(x) {
   // The whole text, from Settings or from the sign-up page. "t10" opens it at part 10
   function read(at) { const m = sheet(() => `<div class="terms">${TEXT}</div><button class="btn alt wide" style="margin-top:18px" data-act="tsave">Save or print this text</button>`, { full: true, title: 'Terms and copyright' }); m.act = { tsave: save }; if (/^t\d+$/.test(at)) setTimeout(() => $('#' + at, m.el)?.scrollIntoView(), 60); }
   const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const setting = () => `<section><h2>Terms and copyright</h2><p class="soft" style="margin-top:4px">${LINE}${has() ? ` You agreed to version ${esc(has().v)} on ${day(has().at)}.` : ''}</p><button class="btn alt wide" style="margin-top:12px" data-act="terms">Read the agreement</button></section>`;
+  const setting = () => `<section><h2>Terms and copyright</h2><p class="soft" style="margin-top:4px">${LINE}${has() ? ` You agreed to version ${esc(has().v)} on ${day(has().at)}.` : ''}</p><p class="soft small" style="margin-top:6px">Last small change, ${SMALL}.</p><button class="btn alt wide" style="margin-top:12px" data-act="terms">Read the agreement</button></section>`;
   // On the sign-up form: who saves what and why, and the box for somebody who did not accept yet
   const notice = () => `<div class="tnote"><p>You don't have to give us your email, but without it you can't have an account. <b>${OWNER}</b> is responsible for your data. It is used only to let you in and to save your collection, and it is stored at Supabase in Ireland. You can see it, correct it and delete it. <button type="button" class="tlink" data-act="terms" data-v="t10">More about privacy</button></p></div>${ok() ? '' : `<label class="tick"><input type="checkbox" id="ac-t"><span>I agree to the <button type="button" class="tlink" data-act="terms">Terms of Use and Copyright</button>.</span></label>`}`;
 
