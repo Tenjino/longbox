@@ -1,14 +1,14 @@
 // Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // The agreement (Terms of Use and Copyright), and the page where a new user accepts it before using the app.
-// Changed something important in the text? Give it a new number in V and say in CHANGED what is different: everybody who accepted an older one is asked again, once.
+// Changed ANYTHING in the text (the owner wants this for every change, a mail address too)? Give it a new number in V and say in CHANGED what is different: everybody who accepted an older one is asked again, once.
 import { hash } from './cloud.js';
 import { APP } from './data.js';
-export const V = '1.0', OWNER = 'Matan Adler', LINE = `Copyright \u00a9 2026\u20132027 ${OWNER}. All rights reserved.`;
-const CHANGED = [];   // for example ['Part 9: a new service for prices', 'Part 10: where photos are saved']
-// Small changes do not ask anybody again, but part 14.2 promises to show them in Settings with their date
-const SMALL = '2 January 2027: new contact address';
+export const V = '1.1', OWNER = 'Matan Adler', LINE = `Copyright \u00a9 2026\u20132027 ${OWNER}. All rights reserved.`;
+const CHANGED = ['Our contact address is now @MAIL@.', 'Part 14: from now on we ask you to agree again after every change, not only after an important one.'];
+// Only corrected spelling or layout does not ask again. Part 14.2 promises to show it in Settings with its date, for example '5 March 2027: a spelling mistake in part 3'
+const SMALL = '';
 const MAIL = ['boxdive.app', 'gmail.com'].join('@');   // put together here, so address-collecting robots do not find it in the code
-const TEXT = `<p><b>Version 1.0, 2 January 2027</b></p>
+const TEXT = `<p><b>Version 1.1, 2 January 2027</b></p>
 <p>Copyright © 2026–2027 <b>Matan Adler</b>. All rights reserved.</p>
 <h3>The short version</h3>
 <p>This summary helps you read. The numbered sections below are the agreement.</p>
@@ -76,8 +76,8 @@ const TEXT = `<p><b>Version 1.0, 2 January 2027</b></p>
 <p>13.3. As far as the law allows, we are not responsible for indirect loss, such as a missed sale or a purchase based on a wrong price.</p>
 <p>13.4. Nothing in this agreement limits our responsibility for injury to a person, for damage we cause on purpose, or for anything else that the law does not let us limit. Your rights as a consumer stay as they are.</p>
 <h3 id="t14">14. Changes</h3>
-<p>14.1. If we change something important in this agreement, the app shows you the new text and asks you to agree again. If you don’t agree, you can save your collection and delete your account.</p>
-<p>14.2. Small changes, such as a corrected typing mistake or a new contact address, are shown in Settings with their date.</p>
+<p>14.1. If we change this agreement, the app shows you the new text, says what changed, and asks you to agree again. It asks once for every change. If you don’t agree, you can save your collection and delete your account.</p>
+<p>14.2. We don’t ask again when we only correct spelling or layout and the meaning stays the same. Such a correction is shown in Settings with its date.</p>
 <p>14.3. We can change or stop parts of the app. If we stop the whole service, we tell you at least 30 days before, when that is possible, so you can save your collection.</p>
 <h3 id="t15">15. Ending this agreement</h3>
 <p>15.1. You can end it at any time by deleting your account.</p>
@@ -92,13 +92,15 @@ const TEXT = `<p><b>Version 1.0, 2 January 2027</b></p>
 const BOX = 'By ticking this box and tapping <b>Agree and continue</b>, I agree to the Terms of Use and Copyright.';
 export function agree(x) {
   const { S, kv, $, esc, sheet, stack, closeAll, toast, user, signIn, admin, I } = x, mine = () => S.items.some(i => !i.sample);
-  const has = () => kv.get('terms', null), ok = () => has()?.v === V, accept = () => { const r = { v: V, at: new Date().toISOString(), h: hash(TEXT) }; kv.set('terms', r); return r; };
+  // A second phone that still runs an older version can send back an older acceptance. Who agreed to this text on this phone is not asked twice because of that
+  const nr = v => String(v || '0').split('.').reduce((n, x) => n * 1000 + +x, 0), has = () => kv.get('terms', null), mineToo = () => { const a = kv.get('agreed', null); return !!a && a.u === user()?.id && nr(a.v) >= nr(V); };
+  const ok = () => nr(has()?.v) >= nr(V) || mineToo(), accept = () => { const r = { v: V, at: new Date().toISOString(), h: hash(TEXT) }; kv.set('terms', r); if (user()) kv.set('agreed', { u: user().id, v: V }); return r; };
   const plain = () => { const d = document.createElement('div'); d.innerHTML = TEXT.replace(/<\/(p|h3|li|dt|dd|div|ul|ol)>/g, '$&\n').replace(/<h3/g, '\n<h3').replace(/<hr>/g, '\n'); return 'BOXDIVE: TERMS OF USE AND COPYRIGHT\n\n' + d.textContent.replace(/\n{3,}/g, '\n\n').trim() + '\n'; };
   async function save() { const f = new File([plain()], `${APP} Terms of Use ${V}.txt`, { type: 'text/plain' }); try { if (/android|iphone|ipad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) return void await navigator.share({ files: [f] }); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); } catch (e) { if (e?.name !== 'AbortError') toast('Saving did not work'); } }
   // The whole text, from Settings or from the sign-up page. "t10" opens it at part 10
   function read(at) { const m = sheet(() => `<div class="terms">${TEXT}</div><button class="btn alt wide" style="margin-top:18px" data-act="tsave">Save or print this text</button>`, { full: true, title: 'Terms and copyright' }); m.act = { tsave: save }; if (/^t\d+$/.test(at)) setTimeout(() => $('#' + at, m.el)?.scrollIntoView(), 60); }
   const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const setting = () => `<section><h2>Terms and copyright</h2><p class="soft" style="margin-top:4px">${LINE}${has() ? ` You agreed to version ${esc(has().v)} on ${day(has().at)}.` : ''}</p><p class="soft small" style="margin-top:6px">Last small change, ${SMALL}.</p><button class="btn alt wide" style="margin-top:12px" data-act="terms">Read the agreement</button></section>`;
+  const setting = () => `<section><h2>Terms and copyright</h2><p class="soft" style="margin-top:4px">${LINE}${has() ? ` You agreed to version ${esc(has().v)} on ${day(has().at)}.` : ''}</p>${SMALL ? `<p class="soft small" style="margin-top:6px">Last correction, ${SMALL}.</p>` : ''}<button class="btn alt wide" style="margin-top:12px" data-act="terms">Read the agreement</button></section>`;
   // On the sign-up form: who saves what and why, and the box for somebody who did not accept yet
   const notice = () => `<div class="tnote"><p>You don't have to give us your email, but without it you can't have an account. <b>${OWNER}</b> is responsible for your data. It is used only to let you in and to save your collection, and it is stored at Supabase in Ireland. You can see it, correct it and delete it. <button type="button" class="tlink" data-act="terms" data-v="t10">More about privacy</button></p></div>${ok() ? '' : `<label class="tick"><input type="checkbox" id="ac-t"><span>I agree to the <button type="button" class="tlink" data-act="terms">Terms of Use and Copyright</button>.</span></label>`}`;
 
@@ -108,7 +110,7 @@ export function agree(x) {
   function gate(demo) {
     if (g) return; const again = !demo && !!has(), inside = !!user(); g = document.createElement('div'); g.id = 'gate'; g.setAttribute('role', 'dialog'); g.setAttribute('aria-modal', 'true'); g.setAttribute('aria-label', 'Terms of Use and Copyright'); rest().forEach(e => { if (e) e.inert = true; }); document.documentElement.classList.add('gated');
     const first = () => `<div class="gin">${demo ? '<p class="gdemo">Only a preview. New users see this page before anything else.</p>' : ''}<header><img src="icons/icon-192.png" alt=""><h1>${again ? 'Our agreement has changed' : 'Welcome to ' + APP}</h1></header>
-      <p class="glead">${again ? 'Please read it and agree again to go on. We ask this only once for every change.' : `Before you start, please read and accept the agreement. You can use ${APP} only if you agree.`}</p>${again && CHANGED.length ? `<h2>What changed</h2><ul>${CHANGED.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}<h2>The short version</h2>${SHORT}<h2>The full agreement</h2><div class="gtext terms" tabindex="0" role="region" aria-label="The full agreement">${TEXT}</div><button class="tlink" data-g="save">Save or print this text</button>
+      <p class="glead">${again ? 'Please read it and agree again to go on. We ask this only once for every change.' : `Before you start, please read and accept the agreement. You can use ${APP} only if you agree.`}</p>${again && CHANGED.length ? `<h2>What changed</h2><ul>${CHANGED.map(c => `<li>${esc(c).replaceAll('@MAIL@', MAIL)}</li>`).join('')}</ul>` : ''}<h2>The short version</h2>${SHORT}<h2>The full agreement</h2><div class="gtext terms" tabindex="0" role="region" aria-label="The full agreement">${TEXT}</div><button class="tlink" data-g="save">Save or print this text</button>
       </div><footer><label class="tick"><input type="checkbox" id="gt"><span>${BOX}</span></label><button class="btn wide" data-g="yes" disabled>Agree and continue</button><div class="gtwo"><button data-g="no">I don't agree</button>${again || user() ? '' : '<button data-g="in">I already have an account</button>'}</div></footer>`;
     const no = () => `<div class="gin gno"><header><img src="icons/icon-192.png" alt=""><h1>You can't use ${APP} without agreeing</h1></header><p class="glead">That is fine. ${again ? `Your comics are still ${user() ? 'in your account' : 'on this phone'}. Write to us if you want help saving them: <a href="mailto:${MAIL}">${MAIL}</a>` : 'We saved nothing about you, and you can close this page.'}</p></div><footer><button class="btn wide" data-g="back">Read it again</button></footer>`;
     const show = h => { g.innerHTML = h; g.scrollTop = 0; }; show(first());

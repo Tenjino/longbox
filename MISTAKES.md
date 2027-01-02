@@ -17,3 +17,10 @@
 - Cause: the release button reached people who already had the app, but new people get the files that GitHub published last. The test used only phones that already had the new version.
 - Rule: since v41 a new phone moves to the newest released version by itself. Test every release also as a brand-new visitor of the old version, and run "Update and publish" right after a release.
 - Times seen: 1
+
+## A small change in the agreement asked nobody again
+- Date: 2 January 2027
+- What happened: the contact address changed and users were not asked to agree again, although the owner had asked for that after every change.
+- Cause: "small changes don't ask" was my own rule in part 14.2. It was never agreed with the owner.
+- Rule: any change to the text of the agreement gets a new number in V and a line in CHANGED. Only spelling and layout do not.
+- Times seen: 1

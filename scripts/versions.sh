@@ -20,4 +20,6 @@ else
   N=$(git log --reverse --format=%H $C..HEAD -- sw.js | head -1); [ -n "$N" ] && C=$(git rev-parse $N^)
   git archive $C $APP | tar -x -C "$OUT"; TEST=$NEW; mkdir -p "$OUT/v$NEW"; cp -r sw.js css js fonts "$OUT/v$NEW"/
 fi
+# The website for new people is the same for every version
+mkdir -p "$OUT/get"; cp -r get/. "$OUT/get"/
 echo "{\"live\":$LIVE,\"test\":$TEST}" > "$OUT/versions.json"; echo "Everybody gets version $LIVE. Waiting to be tried: $TEST"
