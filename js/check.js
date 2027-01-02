@@ -11,7 +11,7 @@ const FEES = 'https://www.cgccomics.com/submit/services-fees/cgc-grading/', CERT
 export function check(x) {
   const { S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn, I, ref, render } = x, rate = () => S.fx.rates[S.set.cur] || 1, SYM = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
   const short = u => { const t = money(u), n = u * rate(); return n >= 10 ? t.replace(/[\d.,]+/, Math.round(n).toLocaleString('en-US')) : t; }, label = o => `${esc(o.series)}${nn(o)}`;
-  const keyFor = o => `${o.cid || o.ss || o.series}|${o.num || ''}|${o.vn || (/^(variant cover)?$/i.test(o.variant || '') ? '' : o.variant)}`.toLowerCase();
+  const keyFor = o => `${o.cid || o.ss || o.series}|${o.num || ''}|${o.vn ? o.vn + (/printing \d/i.exec(o.variant || '')?.[0] || '') : /^(variant cover)?$/i.test(o.variant || '') ? '' : o.variant}`.toLowerCase();
   const known = o => o.slab?.at ? o.slab : kv.get('checked', {})[keyFor(o)] || o.slab || null, fresh = r => r && Date.now() - r.at < 21 * 864e5;
   const keep = (o, r) => { const all = kv.get('checked', {}); all[keyFor(o)] = r; for (const k of Object.keys(all).sort((a, b) => all[a].at - all[b].at).slice(0, -400)) delete all[k]; kv.set('checked', all); };
   const gsaid = () => lastSaid().length ? `<details class="gsaid"><summary>What Google said</summary><p>${lastSaid().map(esc).join('<br>')}</p></details>` : '';

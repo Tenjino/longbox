@@ -40,7 +40,7 @@ export function daily(x) {
       }
     } finally { going = false; show(); x.track(); }
   }
-  const show = () => { stack.find(m => m.daily)?.draw(); if (!stack.length && ['home', 'collection', 'settings'].includes(S.tab) && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) render(true); };
+  const show = () => { stack.find(m => m.daily)?.draw(); stack.find(m => m.issue)?.draw(); if (!stack.length && ['home', 'collection', 'settings'].includes(S.tab) && !/INPUT|SELECT/.test(document.activeElement?.tagName || '')) render(true); };
   const count = () => { const l = S.items.filter(able); return [l.filter(i => Date.now() - (i.dc || 0) < WEEK).length, l.length]; };
   const WHY = { limit: 'Google\'s free questions for today are used up. It goes on tomorrow.', key: 'Google did not accept your key. Look at Photo finder in Settings.', pages: 'The price pages did not open today. It tries again tomorrow.' };
   const row = (o, b) => { const i = S.items.find(i => i.id === o.id); return !i ? '' : `<div class="drow"><button class="mrow" data-act="open" data-ref="${ref(i)}">${cover(i)}<span><b>${esc(i.series)}${nn(i)}</b><small>${o.mine ? 'Your price' : o.rough ? 'My rough guess' : 'Before'} ${o.rough ? '~' : ''}${money(o.old)}</small></span><strong class="num ${o.usd >= o.old ? 'win' : 'lose'}">${money(o.usd)}</strong></button>${b ? `<div class="two"><button class="btn alt" data-act="dkeep" data-v="${o.id}">Keep ${money(o.old)}</button><button class="btn" data-act="dtake" data-v="${o.id}">Use ${money(o.usd)}</button></div>${/^https:/.test(o.w.url) ? `<a class="small" href="${esc(o.w.url)}" target="_blank" rel="noopener">See the page it came from</a>` : ''}` : ''}</div>`; };

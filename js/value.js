@@ -19,7 +19,7 @@ export function appValue(item, known = false) {
   const same = [...(item.sales || [])].sort(byDate).filter(s => gradeKey(s.grade) === gradeKey(item.grade)).slice(0, 3);
   if (same.length) return { usd: same.reduce((t, s) => t + s.usd, 0) / same.length, kind: 'sales', n: same.length, src: same[0].venue, date: same[0].date };
   if (w?.usd > 0) return known ? { usd: null, kind: '' } : { kind: 'guess', ...w }; // a guess from a price file: still marked as unchecked
-  const g = known ? null : guess(item); return { usd: g, kind: g ? 'guess' : '' };
+  const g = known ? null : guess(item); return { usd: g, kind: g ? 'guess' : '', ...(g && item.variant ? { note: 'A guess for the normal cover. Yours is a special one and can be worth much more or less, so check it.' } : {}) };
 }
 export const median = l => { const a = [...l].sort((x, y) => x - y), n = a.length; return n ? n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2 : 0; };
 export const decade = y => y ? Math.floor(y / 10) * 10 : 0;

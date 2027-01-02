@@ -10,7 +10,7 @@ src, codes, out = sys.argv[1:4]
 SHARDS = 1024
 out = os.path.join(out, 'gcd')
 shutil.rmtree(out, ignore_errors=True)
-for d in ('i', 'b'): os.makedirs(os.path.join(out, d))
+for d in ('i', 'b', 'c'): os.makedirs(os.path.join(out, d))
 dump = lambda f, j: open(os.path.join(out, f), 'w', encoding='utf-8').write(json.dumps(j, ensure_ascii=False, separators=(',', ':')))
 
 # "39 (840)" means issue 39, or 840 counting from the very first series. Comic Vine and the cover barcode say 39.
@@ -57,4 +57,17 @@ for base, add, sid, name, num, pub in b.execute('select base, addon, series_id, 
     e = [add, sid, clean(num)]; l = s['c'].setdefault(base, [])
     if e not in l: l.append(e); n += 1
 for k, v in shards.items(): dump(f'b/{k}.json', v)
+
+# Every cover one issue was sold with. The last two small digits of the barcode are the cover and the printing: "91" is cover 9, first printing.
+# The number behind it is the page of that cover at comics.org.
+covers = collections.defaultdict(lambda: collections.defaultdict(dict))
+for add, iid, sid, num in b.execute('select addon, issue_id, series_id, number from barcodes where length(addon) = 5 order by issue_id'):
+    num = clean(num)
+    if add.isdigit() and num.isdigit() and int(add[:3]) == int(num) and add[3] != '0' and add[4] != '0': covers[sid][num].setdefault(add[3:], iid)
+shards, many = collections.defaultdict(dict), 0
+for sid, l in covers.items():
+    l = {num: ' '.join(f'{k}:{v[k]}' for k in sorted(v)) for num, v in l.items() if len(v) > 1}
+    if l: shards[sid % SHARDS][sid] = l; many += len(l)
+for k, v in shards.items(): dump(f'c/{k}.json', v)
+print(many, 'issues with more than one cover')
 print(len(rows), 'series,', sum(r[3] for r in rows), 'issues,', n, 'barcodes')
