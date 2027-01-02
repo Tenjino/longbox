@@ -21,13 +21,14 @@ export function kindOf(title, cats, from) {
   const screen = from === 'screen' || /television|\bmovies?\b|\bfilms?\b|\btv\b|streaming|trailer/i.test(cats) || /trailer|season \d|disney\+|disney plus|hbo|box office|comic.?con\b|wondercon|\bd23\b|dcu\b|\bmcu\b/i.test(title);
   return !screen ? 'comics' : /rumou?r|reportedly|leak|fan.?(art|theor|cast)|theory|ranked|\d+ (best|worst|things|reasons)|explained|nsfw/i.test(title) ? '' : 'screen';
 }
+const plain = t => new DOMParser().parseFromString(t || '', 'text/html').body.textContent; // twice, because some news sites write & as &amp;#038;
 export function sortNews(source, it) {
   const cats = (it.categories || []).join(' '), all = it.title + ' ' + cats;
   const kind = kindOf(it.title, cats); if (!kind) return null;
   const m = MARVEL.test(all), d = DC.test(all); if (!m && !d) return null;
   const doc = new DOMParser().parseFromString(it.description || it.content || '', 'text/html');
   const img = it.enclosure?.link || it.thumbnail || doc.querySelector('img')?.getAttribute('src') || '';
-  return { title: new DOMParser().parseFromString(it.title, 'text/html').body.textContent, link: it.link, date: it.pubDate.replace(' ', 'T') + 'Z', source, img, pub: m && d ? 'both' : m ? 'Marvel' : 'DC', review: kind === 'comics' && /\breviews?\b|round-up/i.test(all), kind };
+  return { title: plain(plain(it.title)), link: it.link, date: it.pubDate.replace(' ', 'T') + 'Z', source, img, pub: m && d ? 'both' : m ? 'Marvel' : 'DC', review: kind === 'comics' && /\breviews?\b|round-up/i.test(all), kind };
 }
 export async function news() {
   const base = await local('news.json', { items: [] });
