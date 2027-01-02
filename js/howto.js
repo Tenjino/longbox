@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // Short films that show how each scan works. They are drawn by the app itself, with its own buttons and price tags and with made-up comics.
 // So they are sharp, tiny, work without internet, follow the chosen look, and never show somebody else's cover.
 const B = 'font-family="Bowlby,Impact,sans-serif"', eye = (x, y, r = 5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="#16130f" stroke-width="2"/><circle cx="${x + 1}" cy="${y + 1}" r="${r * .42}" fill="#16130f"/>`, K = 'stroke="#16130f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';

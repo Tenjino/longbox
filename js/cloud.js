@@ -1,10 +1,11 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // The account: everything the user owns is kept on the phone AND in their own locked place online (Supabase).
 // The phone always comes first: the app works without internet, and every change goes up as soon as it can.
 // The key below is public on purpose. What protects the data are the rules in the database: an account can only touch its own rows and photos (docs: setup in cloud/setup.sql).
 // Nothing is ever removed online because it is missing on a phone. Only the user's own "Remove" does that, and even then the comic can be brought back.
 import * as db from './store.js';
 const URL_ = 'https://evfezroatqlhzlvbvbom.supabase.co', PUB = 'sb_publishable_y3KsgQjoeCrcq15H7YXFgA_8SNvUtCg', { kv, raw, watch } = db;
-const KEYS = ['set', 'hist', 'upc', 'wish', 'boxes', 'badges', 'daily', 'checked', 'recent', 'postage', 'newsby', 'fast', 'lastbox', 'twins', 'learned', 'v20'], SECRET = ['gkey', 'cvkey'];
+const KEYS = ['set', 'hist', 'upc', 'wish', 'boxes', 'badges', 'daily', 'checked', 'recent', 'postage', 'newsby', 'fast', 'lastbox', 'twins', 'learned', 'v20', 'terms'], SECRET = ['gkey', 'cvkey'];
 // One fixed spelling for a value, so the same comic always gives the same fingerprint, also after a trip through the database
 const canon = v => Array.isArray(v) ? '[' + v.map(x => canon(x === undefined ? null : x)).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => v[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join() + '}' : JSON.stringify(v ?? null);
 const clean = v => JSON.parse(canon(v).replace(/\\u0000/g, ''));
@@ -31,7 +32,7 @@ const seal = async (k, v) => { const iv = crypto.getRandomValues(new Uint8Array(
 const unseal = async (k, s) => { const [iv, d] = s.split('.').map(un64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, d))); };
 export async function signIn(email, pass) { const a = session(await (await call('/auth/v1/token?grant_type=password', { body: { email, password: pass } })).json()); keep(a); await db.cachePut('ck:' + a.id, await lockFor(pass, a.id)).catch(() => {}); return a; }
 const HOME = () => encodeURIComponent(location.origin + location.pathname);
-export async function signUp(email, pass) { const j = await (await call('/auth/v1/signup?redirect_to=' + HOME(), { body: { email, password: pass } })).json(); if (j.access_token) { await signIn(email, pass); return 'in'; } return j.identities && !j.identities.length ? 'exists' : 'mail'; }
+export async function signUp(email, pass, data) { const j = await (await call('/auth/v1/signup?redirect_to=' + HOME(), { body: { email, password: pass, ...(data ? { data } : {}) } })).json(); if (j.access_token) { await signIn(email, pass); return 'in'; } return j.identities && !j.identities.length ? 'exists' : 'mail'; }
 export const needMail = async () => !(await (await call('/auth/v1/settings', { method: 'GET' })).json()).mailer_autoconfirm;
 export const forgot = email => call('/auth/v1/recover?redirect_to=' + HOME(), { body: { email } });
 export async function newPass(token, pass) { await call('/auth/v1/user', { method: 'PUT', body: { password: pass }, token }); }

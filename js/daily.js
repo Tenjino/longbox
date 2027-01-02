@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // Once a day the app goes over the collection by itself: a part of it each day, the comics that were checked longest ago first.
 // Every comic's own page in the PriceCharting guide is opened with the user's free Google key. Small changes are saved. Big ones are never saved without asking.
 import { lookPrice, pageOpened, finderOn } from './finder.js';

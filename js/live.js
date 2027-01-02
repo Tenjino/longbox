@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // Live values: the camera picture with a price tag on every comic in it. The looking itself happens in eyes.js.
 import { ballpark } from './ballpark.js';
 import { steady, still as rest, then, undo, move } from './steady.js';

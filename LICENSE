@@ -1,0 +1,14 @@
+Boxdive
+Copyright (c) 2026-2027 Matan Adler. All rights reserved.
+
+This is not open source software. As far as the law protects them, the code, texts, drawings and
+screen designs in this repository belong to the owner. Being able to read them here gives you no
+permission to copy, publish, change or sell them, except what GitHub's Terms of Service and the law
+allow. The full agreement is in the app: Settings, Terms and copyright.
+
+Parts made by others keep their own licences, and nothing here limits the rights they give you:
+- Series, issue numbers and barcodes (data/gcd, data/library.json): adapted from the Grand Comics
+  Database, https://www.comics.org, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
+- zxing-wasm (vendor/): MIT, see vendor/zxing-LICENSE
+- Fonts Bowlby One and Barlow (fonts/): SIL Open Font License 1.1
+- Issue data and cover links: Comic Vine. Comic titles, covers and characters belong to their owners.

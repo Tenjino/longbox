@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // The extra tools: fast scan tray, key comics, backup reminder, price list, condition helper, boxes, stats, badges, shop mode, sets, selling, random comic and the poster.
 // app.js hands over its own helpers in x, so this file never touches storage or pages in a second way.
 import { valueOf, decade, gradeKey } from './value.js';

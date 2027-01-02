@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 import { APP, VAULT, TERMS, SERIES, CHAR_HINTS, ALSO, TEAMS, slug } from './data.js';
 import * as db from './store.js';
 import { setRough, valueOf, appValue, decade, worthLinks, parseSales, gradeKey, median } from './value.js';
@@ -13,6 +14,7 @@ import { daily } from './daily.js';
 import { account } from './account.js';
 import { admin } from './admin.js';
 import { howto } from './howto.js';
+import { agree } from './agree.js';
 
 const kv = db.kv, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -214,6 +216,7 @@ function settings() {
   ${D.setting()}
   <section><h2>Updates</h2><div class="set"><span>New issues</span><span class="soft">${day(S.fresh.updated) || 'Not yet'}</span></div><div class="set"><span>Series with full issue lists</span><span class="soft">${S.catalog.series.length || 'Not yet'}</span></div><button class="btn alt wide" style="margin-top:14px" data-act="refresh">Check for updates</button></section>
   <section>${S.items.some(i => i.sample) ? '<button class="btn alt wide" data-act="unsample">Remove sample comics</button>' : ''}<button class="btn danger wide" data-act="wipe" ${S.items.length ? '' : 'disabled'}>Delete my collection</button></section>
+  ${G.setting()}
   <p class="soft small" style="margin-top:20px">Record sales from <a href="https://www.cgcgrading.com" target="_blank" rel="noopener">CGC</a> and the source shown on each sale. Issue data from <a href="https://comicvine.gamespot.com" target="_blank" rel="noopener">Comic Vine</a>. Worth is a guide, not an appraisal.</p>`;
 }
 
@@ -543,10 +546,11 @@ const C = check({ S, kv, db, $, esc, sheet, stack, toast, money, day, cover, nn,
 const D = daily({ S, kv, db, esc, sheet, stack, toast, money, day, cover, nn, ref, render, I, track, keep: C.keep });
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const V = howto({ I, $, esc, sheet, stack, money, S, close, begin: (way, act, v) => { go('scan'); A.fast(way); act === 'live' ? A.live(v) : camOn(); } });
-const U = account({ S, kv, db, $, esc, sheet, stack, pop, closeAll, toast, ask, plural, render, photos, cover, nn, field, inp, track, qm, keyHelp: () => finderSheet(null, true) });
+const U = account({ S, kv, db, $, esc, sheet, stack, pop, closeAll, toast, ask, plural, render, photos, cover, nn, field, inp, track, qm, keyHelp: () => finderSheet(null, true), terms: () => G });
+const G = agree({ S, kv, $, esc, sheet, stack, toast, I, user: U.user, signIn: () => U.act.account('in') });
 const R = admin({ S, kv, $, esc, sheet, ask, toast, render, user: U.user, check: () => checkVersion() });
 const A = {
-  ...M.act, ...C.act, ...D.act, ...U.act, ...R.act, ...V.act, live: v => { camOff(); L.open(v); },
+  ...M.act, ...C.act, ...D.act, ...U.act, ...R.act, ...V.act, ...G.act, live: v => { camOff(); L.open(v); },
   tab: v => go(v), close: () => close(), open: (_, o) => openIssue(o), run: (_, r) => openRun(r), newsby: v => { const [k, p] = v.split(':'); newsBy[k] = p; kv.set('newsby', newsBy); delete newsMore[k]; render(true); }, newsmore: k => { newsMore[k] = (newsMore[k] || 5) + 8; render(true); }, era: v => { S.vaultEra = v; render(true); }, colmode: v => { S.col.mode = v; render(true); },
   addmanual: () => lookup(), own: (_, o) => form({ ...o, sales: undefined, id: undefined, grade: 'Raw' }), edit: (_, o) => form(o), save: () => stack.at(-1).save(), setworth: (_, o) => worthForm(o), filters: filterSheet,
   usemine: async (_, o) => { const i = S.items.find(x => x.id === o.id); if (!i) return; i.mine = null; await db.putItem(i); track(); redraw(); toast('Using the app\'s price'); }, morecast: (_, o) => { S.allCast = o.cid; stack.at(-1).draw(); },
@@ -654,11 +658,11 @@ async function load() {
   S.news = await news(); S.ready = true; tick(); track();
 }
 document.documentElement.dataset.look = S.set.look;
-await loadMine(); await tidy(); U.start(Promise.resolve()); render(); try { localStorage.removeItem('lb.runtry'); } catch { /* private window */ } await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
+await loadMine(); await tidy(); U.start(Promise.resolve()); render(); G.start(); try { localStorage.removeItem('lb.runtry'); } catch { /* private window */ } await load(); casts(); setTimeout(D.run, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(D.run, 8000); });
 // Shows the update bar when a newer version of the app is online. VERSION must match V in sw.js.
 // versions.json says which version everybody has (live) and which one is waiting to be tried (test). The administrator gets the waiting one first;
 // everybody else gets it as soon as the administrator releases it. That number is kept next to the accounts, so a release works at once.
-const VERSION = 'longbox-v39', ME = +VERSION.slice(9);
+const VERSION = 'longbox-v40', ME = +VERSION.slice(9);
 let nextV = '', nextRun = '';
 async function checkVersion() {
   if (document.hidden || !navigator.onLine) return;

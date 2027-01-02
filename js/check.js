@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // Price check, graded cases and "worth grading". Real prices come through Google's AI with the user's own free key, and always show where they came from.
 import { ballpark } from './ballpark.js';
 import { gradeKey, worthLinks } from './value.js';

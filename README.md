@@ -5,7 +5,7 @@ A phone app for a personal comic collection: scan comics, see what is missing, a
 - The app is plain HTML, CSS and JavaScript. No build step.
 - `.github/workflows/update.yml` runs every 6 hours. It fetches comic news, new Marvel and DC issues, and issue lists with cover links, then publishes the app to GitHub Pages.
 - Add a series: edit `data/my-series.txt`.
-- The collection is stored on the phone only. It is never uploaded here.
+- The collection is stored on the phone and, with an account, in the user's own locked place online. It is never uploaded here.
 
 ## Setup
 1. Settings > Pages > Source: **GitHub Actions**.
@@ -17,3 +17,5 @@ Series, issue numbers and barcodes: [Grand Comics Database](https://www.comics.o
 Issue data and cover links: [Comic Vine](https://comicvine.gamespot.com). Barcode reading: [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT). Fonts: Bowlby One and Barlow (SIL OFL).
 
 The app was called Longbox until 1 January 2027. The address, storage and version names still say longbox on purpose.
+
+Copyright (c) 2026-2027 Matan Adler. All rights reserved. This is not open source: see [LICENSE](LICENSE).

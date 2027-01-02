@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2027 Matan Adler. All rights reserved.
 // Photo finder: sends one cover photo to Google's Gemini with the user's own free key and gets back which comic it is.
 import { kv } from './store.js';
 const HOME = 'https://generativelanguage.googleapis.com/v1beta/models';
